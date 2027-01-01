@@ -50,7 +50,7 @@ These steps are mechanical, so they never wait for the AI.
 ### Links and tab order
 
 - Ties every link annotation to its text and gives it a description, creating Link tags where the tagger left none.
-- Removes references to annotations that sit on no page.
+- Removes references to annotations that sit on no page, or that the file no longer has. Every other annotation keeps its tag: a form field, a drawn line or a comment is not a link, and its reference stays, as does one to a picture or a reused drawing. `verify.py` counts by the same rule.
 - Defers links on text missing from the tag tree to a reviewer.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
@@ -1367,6 +1367,21 @@ The log's `joined` marks these pairs with `auto`. `label_joins` lists the pairs 
 - **A choice holds for one pair only:** this label above this title. When the entry names another title, it is rejected (`rejected` in the log, `keep_apart`), the pair is joined, and the review page says that an earlier choice named another title.
 - **A PDF edited by hand** keeps a choice only when exactly one such pair stands on the page it moved to. When the title was changed, the label is gone, or the pair stands there more than once, the choice is listed as not carried, with that reason.
 
+### Spaces in joined headings
+
+The printed lines of a joined heading often have no space character between them, so a screen reader can read "OneA" where the page shows "Chapter One" above "A Documentary Biography". The pipeline adds the missing space without a decision of the AI (`lib/apply_joinspace.py`). The word beside the gap gets a Span whose spoken text is the same characters and one space ("One "). The page and its text don't change.
+
+- **Only where two printed lines meet.** Words that touch on one line are left for a person.
+- **All places of a heading or none.** When something speaks against one place, the whole heading stays as it is.
+- **Never on the whole heading:** that would hide the languages, links and joined words inside it. A word with a language tag or a spoken text of its own isn't used, and no line-end hyphen gives way to a space.
+- **A publisher's own mark on the printed spaces is no obstacle** when its spoken text is only white space or control characters, such as a tab and U+0007. The mark stays as it is. A mark with any other sign, also an invisible one such as a soft hyphen, leaves the heading for a person.
+- **Only in a PDF whose text layer marks its word breaks with spaces.** When fewer than one in ten has one, or that can't be counted, a single added space wouldn't be enough. A heading with no space in it at all is left for the same reason.
+- **Left as it is, too:** a heading on more than one page, one whose text is drawn by a form inside the page, one that already has a spoken text or a description, one with a picture or an empty link inside, rotated text, and a gap whose signs don't show whether a space belongs there.
+
+A heading gets all of its spaces or none. If an error stops the write partway, the tags, their index and the records go back to what they were, and the heading is left for a person. If they can't go back, `apply.py` stops without writing a PDF.
+
+`verify.py` reads each of these spoken texts again in the finished PDF. The log's `join_spaces` holds how many headings got their spaces and why the others didn't. `review.md` gives the number, and lists every joined heading in which words still touch with **CHECK**. `review.html` has a link to that list under "Ready to Ship?": "Listen to 3 joined headings".
+
 ### Running heads that a rule could not hide
 
 On a scan the auto-tagger can tag a running head as a heading. When the AI writes a rule to hide it and the rule hides nothing, the line would stay a heading and break the outline (#227). It becomes a paragraph instead (`lib/unhiddenheads.py`), only when all of this is true:
@@ -1413,6 +1428,19 @@ When a table or list is taken apart (`flatten`), its caption has nothing left to
 - **A table that stays keeps its caption.** A decision about the caption of a table or list that isn't taken apart is dropped by the check, and the same holds when `apply.py` refuses to take the table apart. This also holds when the digest lists the caption among its `elements`. In an answer to a prompt before v20 such a caption can still be decided, because that prompt didn't say which table it belongs to.
 - **Its style can't be mapped either.** While any such caption stays, a `rolemap` or `notes.styles` entry for its style is dropped, because it would take the caption out of its table. When the digest doesn't say which style the caption has, this holds for every style that maps to `Caption`. The other captions of that style can still be decided one by one with `retype`. `captions`, `toc` and `lists` with that style pass over such a caption: it is not tied to a figure and becomes no entry of a list.
 - **A list that can't be taken apart keeps the captions of the lists inside it too,** except those of a list that is taken apart by its own name.
+
+### Captions of hidden decorative pictures
+
+Some publishers tag a small icon as a figure and the line beside it as its caption. Once the icon is hidden as decoration, that line is a caption of nothing. The pipeline makes it a paragraph without a decision of the AI (`lib/apply_captions.py`). Only the tag's type changes.
+
+This happens only when all of this holds:
+
+- The caption's group in the original holds pictures and this one caption, on one page, and nothing else.
+- The work order or a person names each of these pictures as decoration, and each was hidden whole.
+- No decision names the caption, and it isn't numbered ("Figure 3").
+- In the finished PDF, the caption still stands alone in its group.
+
+`review.md` lists these captions in their own section, "Caption text beside hidden decorative pictures", and a line under "Ready to Ship?" in `review.html` gives their number and pages. Nobody has to act on them unless one starts a section. A person then sets its heading level in the PDF's tags.
 
 ### Contents entries that stand in a list
 

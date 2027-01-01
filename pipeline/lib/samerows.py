@@ -3,9 +3,10 @@ into it, and the two are joined only when the cause and the pages match (`same`)
 pages and link, so nothing it said is lost, and a pair with a test that fails keeps both. Read by lib/glance.py only: the page,
 review.md's Overview and the section numbers are all drawn from its list. review.md's sections keep every line."""
 
+import functools
 import re
 
-from lib import plainwhy
+from lib import notapplied, plainwhy
 
 
 def _set(x):
@@ -86,6 +87,14 @@ def says_moved(keep, drop):
     return same_pages(keep, drop) and bool(re.search(r'\b(?:was|were) moved\b', drop['text']))
 
 
+def same_rule(keep, drop, refused=None):
+    """The hiding rule that left its line visible is the one whose tags the pipeline refused to hide, on each of those pages. refused: {the label of a
+    rule: the pages of those tags}, by notapplied.hiding_refused."""
+    named = notapplied.LEFT_VISIBLE.match(drop['src'].removeprefix('exec:'))
+    pages = (refused or {}).get(notapplied.label_key(named[1])) if named else None
+    return bool(pages) and inside(keep, drop) and _set(drop) <= pages
+
+
 def _detail(d):
     return d['text'].split(': ', 1)[-1]
 
@@ -138,6 +147,11 @@ PAIRS = (  # (the finding that stays, the one that goes into it, when they are t
     (r'^wcag:1\.3\.2-sections-own$', r'^ai:\d+$', same_place),
     (r'^dropped:move_section$', r'^ai:\d+$', says_moved),  # before the next pair: both then go to the row on late pages
     (r'^wcag:1\.3\.2-late$', r'^dropped:move_section$', inside),
+    (
+        r'^check:(?:The pipeline|Executor) applied every decision$',
+        r'^exec:(?:running (?:head|foot) )?".+" (?:\(rule \d+\) )?(?:left visible|could not be hidden) on ',
+        same_rule,
+    ),
 )
 
 
@@ -155,11 +169,13 @@ def several_text(n):
     )
 
 
-def join(issues, page_words=None):
+def join(issues, page_words=None, log=None):
     """The issues with each pair's second finding taken into its first, and [(the one that stays, the one that went)]. page_words(pages) names the
-    pages of a decision not applied that is said on a row about more or other pages (`only`)."""
+    pages of a decision not applied that is said on a row about more or other pages (`only`); log: the record's `apply`, with the refused decisions."""
     gone, pairs = set(), []
-    for a, b, same in PAIRS:
+    of_rule = functools.partial(same_rule, refused=notapplied.hiding_refused(log, left=False))
+    for a, b, test in PAIRS:
+        same = of_rule if test is same_rule else test
         keeps = [x for x in issues if id(x) not in gone and re.search(a, x['src'])]
         for d in [x for x in issues if id(x) not in gone and re.search(b, x['src'])]:
             keep = next((k for k in keeps if k is not d and id(k) not in gone and same(k, d)), None)
@@ -174,6 +190,8 @@ def join(issues, page_words=None):
                 add = (
                     f'The AI wrote: "{d["text"].rstrip(".")}." No section was moved.'  # its sentence, and what was done
                 )
+            if same is of_rule:
+                add = _dropped(d)  # which rule it is and where, then why its line stayed
             if 'a person who reads' in keep['text']:
                 add = READER.sub(
                     '' if 'against the scan' in keep['text'] else ' Compare each page with the scan.', add

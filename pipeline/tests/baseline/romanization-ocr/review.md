@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.328 ($0.0067 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 30, 2026, at 7:55 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.328 ($0.0067 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 11.0s · reuse saved reply 1.8s · apply 9.3s · verify 7.3s · total 29.7s
+Time: intake 0.4s · audit 30.2s · reuse saved reply 2.0s · apply 15.5s · verify 8.2s · total 56.3s
 
 ## Overview
 
@@ -132,7 +132,7 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 | PDF 49 (printed 40) | — | not scored: images cover 100% of the page |
 
 - Scanned pages without OCR text, not decided yet: PDF 4. A person compares each with its image on the review page's OCR Text section.
-- **Narrow word gaps**: 0.2 narrow word breaks per text page on average (11 in all): gaps narrower than 19% of the type size with no space character (checklist 3.4), where readers such as Acrobat may run words together (e.g. "concernedwithChinese" on bringing PDF 86). Below 10 per page: a note
+- **Narrow word gaps**: 0.2 narrow word breaks per text page on average (11 in all): gaps narrower than 19% of the type size with no space character (checklist 3.4), where readers such as Acrobat may run words together (e.g. "concernedwithChinese"). Below 10 per page: a note
 - **Text layer**: only 0 sample pages could be scored (fewer than 5): the text layer was not tested enough; a person should compare a few pages by eye
 - **OCR layer**: the existing OCR layer on the scanned pages and a fresh reading by a different OCR model disagree (median character error 12% on 9 sample pages; worst first): a person compares these pages with the page image. The layer is kept as it is (it may be the library's record) (PDF 26 (printed 17), PDF 35 (printed 26), PDF 39 (printed 30), PDF 44 (printed 35), PDF 49 (printed 40))
 - **OCR layer: diacritics**: the page images show diacritics the existing OCR layer lacks (222 marked vowels read on 6 sample pages, 0 in the layer: e.g. ŏ/ŭ lost as o/u). The OCR model reads the marks only roughly, so a person compares the pages; the layer is not changed (PDF 12 (printed 3), PDF 17 (printed 8), PDF 21 (printed 12), PDF 30 (printed 21), PDF 35 (printed 26), PDF 39 (printed 30))
@@ -339,7 +339,7 @@ The contents tags on these pages were built from the printed lines, one entry fo
 
 ### 12. One-item Lists Turned Into Paragraphs by Rule (41)
 
-A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
+A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few. If one is a real list, tag it as a list again in the PDF's tags.
 
 In 3 of them, the item also held tags of its own, such as a list of chapters. The label and the text before those tags became a paragraph; the tags follow it, in the same order and unchanged.
 
@@ -432,7 +432,7 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **artifact page number (926, 0)**: element is not a single marked-content run
+- **Text to hide as a running head, page number or other decoration: "page number"** on PDF 22 (printed 13): the tag holds more than that one piece of text.
 
 ## What Was Changed
 

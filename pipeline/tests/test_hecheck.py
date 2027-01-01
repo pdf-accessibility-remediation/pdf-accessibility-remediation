@@ -6,7 +6,7 @@ The two-figure book of test_handedit.py, run with no AI call (DECIDE=none), edit
 and brought back for review. Every request goes to a fake `send`: nothing is sent anywhere and nothing costs anything.
 """
 
-import os, sys, json, shutil, subprocess
+import os, sys, html, json, shutil, subprocess
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -423,6 +423,41 @@ def test_an_approved_draft_is_recorded_with_its_cost_and_the_report_says_who_dec
     )
     assert costs.after_line(copy) == f'AI Cost: $0.02 ({costs.CHECK_WORDS})' and costs.actual(copy)['calls'] == 1
     assert hecheck.paid(copy) == 0.02  # the working file stays with the run
+
+
+@pytest.mark.parametrize('cost', [0.0, 0.02])
+def test_a_check_whose_cost_is_damaged_is_never_shown_as_zero(copy, cost):
+    """The file with the check's cost was cut off (0.0), or another one was after the check was paid for (0.02)."""
+    if cost:
+        drafted(copy, cost=cost)
+        open(os.path.join(copy, 'attempts.json'), 'w').write('{')
+    else:
+        os.makedirs(os.path.join(copy, '_handedit'), exist_ok=True)
+        open(os.path.join(copy, '_handedit', 'ai_check.json'), 'w').write('{"cost_usd": 0.0')
+    he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json')))
+    src = os.path.join(copy, '_handedit', he['edited']['file'])
+    r = sh([sys.executable, 'review_workorder.py', copy, '--reviewer', 'Pat', '--note', 'checked'])
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = sh(['bash', 'run_api.sh', src, 'book', 'he1'], RUN_DIR=copy, OUT=he['parent']['output'])
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-1000:]
+    assert json.load(open(os.path.join(copy, 'record.json')))['ai_call']['cost_not_all_read']
+    said = 'AI cost $0 for the work order; ' + (
+        "the AI's check of the hand edit cost $0.020, not including some charges in a damaged record"
+        if cost
+        else 'other AI cost not known (damaged record)'
+    )
+    page = html.unescape(open(os.path.join(copy, 'review.html'), encoding='utf-8').read())
+    assert said in page.split('</header>')[0] and said in open(os.path.join(copy, 'review.md'), encoding='utf-8').read()
+
+
+def test_the_cost_line_of_a_hand_edit_that_can_be_read_is_as_before():
+    from lib import origin
+
+    assert origin.hand_edit_line({'cost_usd': 0}) == 'AI cost $0 for the work order'
+    assert (
+        origin.hand_edit_line({'cost_usd': 0.02})
+        == "AI cost $0 for the work order; the AI's check of the hand edit cost $0.020"
+    )
 
 
 # ------------------------------------------------------------------ handedit.py --ai-check

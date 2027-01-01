@@ -28,6 +28,7 @@ from lib import (
     readorder,
     tablegroups,
     tagnuls,
+    topics,
     workorder_check,
 )
 from review.basics import load, table_value
@@ -620,7 +621,8 @@ def _artifact_cards(add: Callable, wo: dict, known: _Known) -> None:
             'Decoration',
             ['artifacts', 'elements', i],
             it,
-            f'Figure {it.get("obj")} as decoration' + (f' ({it["label"]})' if it.get('label') else ''),
+            f'Figure {it.get("obj")} as decoration'
+            + (f' ({name})' if (name := topics.staff_label(it.get('label'))) else ''),
             page=f.get('page'),
             figure=f.get('image'),
             notes=[*figure_notes(f), *([blankpics.NOTE] if it.get(blankpics.FOUND_BY) == blankpics.PIPELINE else [])],
@@ -634,7 +636,7 @@ def _artifact_cards(add: Callable, wo: dict, known: _Known) -> None:
                 'Decoration',
                 ['artifacts', sub, i],
                 it,
-                it.get('label') or ('Text rule' if sub == 'text_rules' else 'Untagged content'),
+                topics.staff_label(it.get('label')) or ('Text rule' if sub == 'text_rules' else 'Untagged content'),
                 page=pr[0],
                 pages=pr,
                 regex=it.get('regex'),
@@ -797,7 +799,7 @@ def _orphan_cards(add: Callable, wo: dict, digest: dict) -> None:
             'Reading order',
             ['adopt_orphans', i],
             r,
-            (r or {}).get('label') or 'Orphan text',
+            topics.staff_label((r or {}).get('label')) or 'Orphan text',
             page=ps[0] if ps else None,
             pages=ps,
             orphans=runs[:6],

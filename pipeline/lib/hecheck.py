@@ -28,7 +28,7 @@ or is cut off leaves the earlier answers as they were.
 """
 
 import os, io, re, json, time, base64, hashlib, datetime
-from lib import figpasses, aisend, requestbudget
+from lib import figpasses, aisend, costread, requestbudget
 
 FORMAT = 'handedit-check/1'
 SAVED = os.path.join('_handedit', 'ai_check.json')
@@ -212,6 +212,22 @@ def base_path(he):
     return None
 
 
+def edited_copy(R, he=None):
+    """The PDF that the check reads: the copy of the edited PDF that the import made in run folder R. he: its hand_edit.json, when already read."""
+    from lib import editlinks
+
+    he = he or editlinks.hand_edit(R) or {}
+    return os.path.join(R, '_handedit', (he.get('edited') or {}).get('file') or '')
+
+
+def save_asks(R, asks):
+    """The reviewer's requests, where handedit_check.py --asks reads them. Returns the file."""
+    path = os.path.join(R, ASKS_FILE)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(asks, f, ensure_ascii=False, indent=1)
+    return path
+
+
 def _sha_file(p):
     h = hashlib.sha256()
     with open(p, 'rb') as f:
@@ -301,7 +317,7 @@ def tags_part(he, R, base, note):
         return [], [], note
     from lib import handedit, tagdiff
 
-    edited = os.path.join(R, '_handedit', (he.get('edited') or {}).get('file') or '')
+    edited = edited_copy(R, he)
     if not base or not os.path.isfile(edited):
         return (
             [],
@@ -410,7 +426,7 @@ def plan(R, prompt, prompt_file, model, targets_=None, asks=None):
     if tp:
         from lib import handedit
 
-        edited = os.path.join(R, '_handedit', (he.get('edited') or {}).get('file') or '')
+        edited = edited_copy(R, he)
         if not base or not os.path.isfile(edited):
             note = 'The text was not checked: the PDF the edit started from, or the edited copy, is no longer where it was.'
         else:
@@ -826,7 +842,7 @@ def total(s):
     """What a saved check has cost, in dollars: this request's known charge, a charge not known at its worst case (a request that
     timed out, or a reply with no cost in it), and what earlier checks in the same folder paid before this one replaced them.
     s: _handedit/ai_check.json, or record.json's hand_edit.ai_check (the same fields)."""
-    s = s or {}
+    s = costread.CHECK(s)[0] or {}  # an amount that can't be read is left out: costs.unreadable() says so
     return requestbudget.rounded_up(sum(s.get(name) or 0 for name in ('cost_usd', 'worst_usd', 'earlier_cost_usd')))
 
 
@@ -893,6 +909,8 @@ def _call(p, send, worst, limits, sleep, say):
     calls, fin = res['calls'], res['final']
     known, unknown = res['cost_usd'], res['worst_usd']  # unknown: also an answer that names no cost, at its worst case
     if 'error' in fin and not known and not unknown:
+        if fin['error']['code'] == aisend.HELD:  # it never went out (lib/sendcheck.py said why)
+            raise Stop(f'the AI request was {fin["error"]["message"]}. Nothing was charged and nothing was saved')
         raise Stop(
             f'the AI request failed ({fin["error"]["code"]}: {fin["error"]["message"] or "no message"}). Nothing was charged and nothing was saved'
         )

@@ -806,7 +806,7 @@ def unwrap_span(run: ApplyRun, og, why):
             unok(run, 'hyphens: word joined across a line end (spoken text)')
         if r in run.SPOKEN['written']:
             run.SPOKEN['written'].remove(r)
-            unok(run, 'spoken text: placed on the corrected words')
+            unok(run, WORDS_LINE if r.get('source') is None else SPACE_LINE)
         if r in run.SPLITR['written']:
             run.SPLITR['written'].remove(r)
             run.SPLITR['joined'] -= 1
@@ -1251,6 +1251,10 @@ def plan_heading_spoken(run: ApplyRun, og):
 # why a planned word is not written after all
 IN_A_LINK = 'inside a link'
 ENTRY_MOVED = "the text's tag entry moved before the split was written"
+# log['applied']: a Span with the spoken text of a heading's words, from the work order and from lib/apply_joinspace.py
+WORDS_LINE = 'spoken text: placed on the corrected words'
+SOURCE = 'local'  # of the records of such a Span that no work order asked for
+SPACE_LINE = 'heading: missing space added where two of its lines meet (spoken text)'
 
 
 def sw_left(run: ApplyRun, pno, why, word=''):
@@ -1829,6 +1833,22 @@ def hy_off(run: ApplyRun, hid, why):
     if run.HY_ON.get(hid):
         run.HY_ON[hid] = False
         run.HY_OFF[hid] = why
+
+
+def forget_plan(run: ApplyRun, hids: list[int], why: str) -> None:
+    """Takes planned Spans out again, as if they had never been planned: their cuts too, so that the late pass groups the page's other words as it would
+    have without them."""
+    gone = set(hids)
+    for hid in hids:
+        hy_off(run, hid, why)
+    run._HY_PHRASES[:] = [phrase for phrase in run._HY_PHRASES if phrase['hyphen'] not in gone]
+    for key, parts in list(run._LANG_SPLITS.items()):
+        if any(part.get('hyphen') in gone for part in parts):
+            left = [part for part in parts if part.get('hyphen') not in gone]
+            if left:
+                parts[:] = left
+            else:
+                del run._LANG_SPLITS[key]
 
 
 def PHR(run: ApplyRun, gid):

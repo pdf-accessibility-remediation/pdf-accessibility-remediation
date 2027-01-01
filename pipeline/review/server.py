@@ -87,12 +87,13 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from collections.abc import Callable
 from typing import Any
 from . import core, acrobat as AC, ahead, boxes as BX, leftasis, restorelines, theme as TH
-from lib import autoclear, c2groups, flatgroups, headgroups, morenumbers, ocrfix, runlock, settings
+from lib import autoclear, c2groups, flatgroups, headgroups, morenumbers, ocrfix, plainerrors, runlock, settings
 from .workers import Workers
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 PALETTE = os.path.join(os.path.dirname(PAGE), 'palette.css')
+NOT_KEPT = ("The correction couldn't be saved", "The correction couldn't be removed")
 
 
 def in_look(page):
@@ -1245,8 +1246,8 @@ def _serve(
                 saved, base = (
                     ({}, None) if ocr_only else saved_now()
                 )  # 302: as they are now, not as when the server started
-                core.hand_edit_ai(
-                    R, data
+                S.read_anew(
+                    R, run_dir, data
                 )  # an AI check made while the page was closed (#100): its answers are the cards' defaults
                 added_more = (
                     core.added_totals(saved, items, word_search, untag.get('added_more'))
@@ -1275,8 +1276,7 @@ def _serve(
                         **core.language_summary(data['items'], core.language_older(run_dir)),
                         'added_untag': untag.get('added') or {},  # review 25 C9
                         'added_more': added_more,  # review 29 N1; UI Fix 3
-                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
-                        'no_reading': None if ocr_only else core.no_reading_info(R, run_dir),  # #227
+                        **({} if ocr_only else core.record_info(R, run_dir)),  # #159, #227
                         'dictionary_rule': None
                         if ocr_only
                         else core.dictionary_rule_info(ai, R, run_dir, saved=saved),  # #162
@@ -1458,7 +1458,7 @@ def _serve(
                         },
                     )
                 except Exception as e:
-                    return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
+                    return self.send(500, {'error': plainerrors.failed(f"The text of PDF {n} couldn't be read", e)})
             if path in page_urls or path in word_urls or path in large_urls:
                 f = (
                     page_image(page_urls[path])
@@ -1872,12 +1872,7 @@ def _serve(
                     except ValueError as e:
                         return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
                     except Exception as e:
-                        return self.send(
-                            500,
-                            {
-                                'error': f'The correction was not {"removed" if fields["remove"] else "saved"} ({type(e).__name__}).'
-                            },
-                        )
+                        return self.send(500, {'error': plainerrors.failed(NOT_KEPT[bool(fields['remove'])], e)})
                     correction_rows()  # #215: the words it holds as "Languages" rows, at once
                     return self.send(
                         200,
@@ -2164,7 +2159,7 @@ def _serve(
                     probs = checked()[0]  # what is left out, worded as on the cards (core.problems)
                 except Exception as e:
                     with draft_lock:
-                        draft.update(state='failed', error=f'The draft could not be started ({type(e).__name__}).')
+                        draft.update(state='failed', error=plainerrors.failed("The draft couldn't be started", e))
                     return self.send(500, {**draft_state(), **ver})
 
                 def started(p):  # a stop that came before apply.py started stops it too
@@ -2211,9 +2206,7 @@ def _serve(
                         with draft_lock:
                             draft.update(
                                 state='failed',
-                                error=str(e)
-                                if isinstance(e, ValueError)
-                                else f'The draft could not be built ({type(e).__name__}).',
+                                error=str(e) if isinstance(e, ValueError) else plainerrors.failed(core.NOT_BUILT, e),
                             )
                     finally:
                         if jobs.closing():

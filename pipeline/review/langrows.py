@@ -10,7 +10,7 @@ import collections, os, re
 from collections.abc import Callable, Collection
 from typing import Any
 
-from lib import langreq, langtag
+from lib import langrecord, langreq, langtag
 from review.basics import LANG_KIND, load
 from review.choices import GROUP_BUTTONS, _status, group_button
 
@@ -159,11 +159,10 @@ def code_conflicts(items: list[dict], older: Collection[str] = (), key: str = 'c
 def language_contexts(R: str) -> dict[str, Any]:
     """{form key: the words around its first place}: the language step's own file while the run waits for review, else the
     copy report.py keeps beside the digest. {} when neither is there (the rows then show no sentence)."""
-    for p in (os.path.join(R, 'language_run.json'), os.path.join(R, 'reviews', '_audit', 'language_contexts.json')):
-        x = load(p)
-        if isinstance(x, dict):
-            return x.get('contexts') if p.endswith('language_run.json') else x
-    return {}
+    if os.path.exists(os.path.join(R, langrecord.FILE)):
+        return langrecord.record(R).get('contexts') or {}
+    x = load(os.path.join(R, 'reviews', '_audit', 'language_contexts.json'))
+    return x if isinstance(x, dict) else {}
 
 
 NEAR = 200  # characters on each side of a place: at 100 a word in a list of another people's forms was missed, at 300 whole word lists fell under one mention
@@ -215,10 +214,9 @@ def pidgin_contexts(R: str, pdf: str, lp: dict | None) -> dict[str, Any]:
 def language_refused(R: str) -> dict[str, str]:
     """{form key: the language tag the AI answered that is not in the pipeline's list, or names a group} (Patrick, 6f), from the language
     step's own record of dropped answers (code 'tag'). {} when there is none."""
-    x = load(os.path.join(R, 'language_run.json'))
     out = {}
-    for e in (x.get('dropped') if isinstance(x, dict) else None) or []:
-        if isinstance(e, dict) and e.get('code') == 'tag' and e.get('key') and isinstance(e.get('lang'), str):
+    for e in langrecord.record(R).get('dropped') or []:
+        if e.get('code') == 'tag' and e.get('key') and isinstance(e.get('lang'), str):
             out.setdefault(e['key'], e['lang'])
     return out
 
@@ -229,10 +227,7 @@ def language_older(R: str) -> set[str]:
     from lib import aistatus
 
     return set(
-        aistatus.older_used(
-            load(os.path.join(R, 'language_run.json'))
-            or (load(os.path.join(R, 'record.json')) or {}).get('language_run')
-        )
+        aistatus.older_used(langrecord.record(R) or (load(os.path.join(R, 'record.json')) or {}).get('language_run'))
     )
 
 
@@ -364,6 +359,26 @@ def current_words(cur: str | None) -> dict[str, str | None]:
 FOUND_IN = 'correction'
 
 
+def _language_run(R: str, run_dir: str) -> dict[str, Any]:
+    return langrecord.record(R) or langrecord.record(run_dir)
+
+
+RECORD_LOST = (
+    "A part of the saved record of the AI's language suggestions is damaged. The suggestions themselves are kept and can be reviewed here. The text around "
+    "some word forms may be missing, and so may the lists of the word forms that weren't sent to the AI, that it gave no reading for, or that were left out. "
+    'To see where a word form is in the PDF, open its "Places". To give a language to a word that isn\'t listed here, select "Add a word form".'
+)
+
+
+def record_info(R: str, run_dir: str) -> dict[str, Any]:
+    """What the Languages section shows from the language step's record, and that a part of it can't be read."""
+    return {
+        'held_back': held_back_info(R, run_dir),
+        'no_reading': no_reading_info(R, run_dir),
+        'record_lost': RECORD_LOST if langrecord.lost(run_dir) else None,
+    }
+
+
 def held_back_info(R: str, run_dir: str | None = None) -> dict[str, Any] | None:
     """#159: the word forms the language step held back, for the review page: from language_run.json while the run waits for
     its first review, else from record.json's language_status (a "Review again": the tidy removed language_run.json;
@@ -372,19 +387,12 @@ def held_back_info(R: str, run_dir: str | None = None) -> dict[str, Any] | None:
     from lib import aistatus as AS, langreq as LQ, glance as G
 
     run_dir = run_dir or R
-    lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json'))
+    lr = _language_run(R, run_dir)
     rec = load(os.path.join(run_dir, 'record.json')) or {}
-    if isinstance(lr, dict) and lr.get('held_back_count'):
-        hb = {
-            'count': lr['held_back_count'],
-            'sha': lr.get('held_back_sha'),
-            'why': lr.get('held_back_why') or 'forms',
-            'limit': lr.get('held_back_limit'),
-            'by_kind': lr.get('held_back_by_kind') or {},
-            'forms': list(lr.get('held_back') or [])[:200],
-            'total': int(((lr.get('estimate') or {}).get('forms')) or 0)
-            - int(((lr.get('estimate') or {}).get('local')) or 0),
-        }
+    hb = langrecord.held_back(lr)
+    if hb:
+        est = lr.get('estimate') or {}
+        hb['total'] = (est.get('forms') or 0) - (est.get('local') or 0)
     else:
         hb = (
             ((rec.get('language_status') or {}).get('held_back'))
@@ -423,8 +431,7 @@ def no_reading_info(R: str, run_dir: str | None = None) -> dict[str, Any] | None
     for its first review, else record.json language_status.no_reading), every one, for the review page's list, with 'said',
     what happened in words; or None."""
     run_dir = run_dir or R
-    lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json')) or {}
-    nr = lr.get('no_reading')
+    nr = _language_run(R, run_dir).get('no_reading')
     if not nr:
         st = (load(os.path.join(run_dir, 'record.json')) or {}).get('language_status')
         nr = st.get('no_reading') if isinstance(st, dict) else None

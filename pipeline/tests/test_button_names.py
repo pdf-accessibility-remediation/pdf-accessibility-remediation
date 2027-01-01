@@ -64,6 +64,7 @@ TITLES = {  # titles that open with a verb: dialogs, headings, folds, labels, st
     'Record the Results',
     'Reset Every Setting to Its Default',
     'Review Again',
+    'Run Details Unavailable',
     'Review Copy',
     'Review First',
     'Review OCR Text',

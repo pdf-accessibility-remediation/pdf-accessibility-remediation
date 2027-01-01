@@ -17,10 +17,16 @@ from test_band_whole_lines import report
 from test_hiddenlines import heard
 from test_label_join_pdf import HEAD, LABEL, TITLE, chapter, result, tag_names
 
-from lib import apply_headings, glance
+from lib import apply_headings, apply_joinspace, glance
 
 BIG = {'_size': 20}
 CHECK = '**CHECK**: no space between '
+
+
+@pytest.fixture
+def left(monkeypatch):
+    """No space is written into a joined heading (lib/apply_joinspace.py), as in a book that marks few of its word breaks with a space."""
+    monkeypatch.setattr(apply_joinspace, 'few_spaces_in_book', lambda _run: True)
 
 
 def headings(log):
@@ -39,7 +45,7 @@ def opening(tmp_path, monkeypatch, lines, into=0, name='out', kinds=None, **orde
 
 
 # ------------------------------------------------------------------ the text, as the finished PDF has it
-def test_a_label_and_its_title_are_shown_as_they_touch(tmp_path, monkeypatch):
+def test_a_label_and_its_title_are_shown_as_they_touch(tmp_path, monkeypatch, left):
     log, out = opening(tmp_path, monkeypatch, ['Chapter One', 'A Documentary Biography'], into=1, kinds={0: 'P'})
     exact = 'Chapter OneA Documentary Biography'
     assert headings(log) == [(['Chapter One'], exact, [['One', 'A']])] and heard(out)[4] == ('H2', exact)
@@ -62,7 +68,7 @@ def test_a_space_of_the_pdf_is_enough(tmp_path, monkeypatch):
     assert '| Chapter One A Documentary Biography | OK |' in md and 'Check the spaces' not in md
 
 
-def test_several_lines_make_one_row(tmp_path, monkeypatch):
+def test_several_lines_make_one_row(tmp_path, monkeypatch, left):
     """fishers PDF 132: each line that was folded in had a row of its own, with a longer title every time."""
     lines = ['Discipline, Purification,', 'and Indiscipline among', 'State Agents ', 'and Fishers']
     log, out = opening(tmp_path, monkeypatch, lines)
@@ -77,20 +83,20 @@ def test_several_lines_make_one_row(tmp_path, monkeypatch):
     assert f'{CHECK}"Purification," and "and", "among" and "State" |' in md
 
 
-def test_a_label_and_a_subtitle_stand_in_the_order_they_are_read(tmp_path, monkeypatch):
+def test_a_label_and_a_subtitle_stand_in_the_order_they_are_read(tmp_path, monkeypatch, left):
     log, _out = opening(tmp_path, monkeypatch, [LABEL, TITLE, 'A Short History'], into=1, kinds={0: 'P', 2: 'P'})
     assert headings(log) == [
         ([LABEL, 'A Short History'], f'{LABEL}{TITLE}A Short History', [['3', 'The'], ['Harbor', 'A']])
     ]
 
 
-def test_a_title_printed_on_two_lines_is_flagged_inside_too(tmp_path, monkeypatch):
+def test_a_title_printed_on_two_lines_is_flagged_inside_too(tmp_path, monkeypatch, left):
     lines = [(0, LABEL, 72, 700, None), (1, 'The Old', 72, 670, BIG), (2, 'Harbor', 72, 646, BIG)]
     log, _out = result(tmp_path, monkeypatch, chapter(tmp_path, lines=lines, tags=[('P', 2, [0]), ('H2', 2, [1, 2])]))
     assert headings(log) == [([LABEL], f'{LABEL}The OldHarbor', [['3', 'The'], ['Old', 'Harbor']])]
 
 
-def test_a_gap_on_one_line_is_not_flagged(tmp_path, monkeypatch):
+def test_a_gap_on_one_line_is_not_flagged(tmp_path, monkeypatch, left):
     """ilokano: a book without space characters. Only the place where the two lines were joined is named."""
     lines = [(0, 'CHAPTER', 72, 700, None), (2, '3', 130, 700, None), (1, TITLE, 72, 670, BIG)]
     path = chapter(tmp_path, lines=lines, tags=[('P', 2, [0, 2]), ('H2', 2, [1])])
@@ -98,24 +104,25 @@ def test_a_gap_on_one_line_is_not_flagged(tmp_path, monkeypatch):
     assert headings(log) == [([LABEL], f'CHAPTER3{TITLE}', [['CHAPTER3', 'The']])]
 
 
-def test_a_heading_that_a_form_draws_is_read(tmp_path, monkeypatch):
+def into_a_form(pdf):
+    """The chapter's page drawn by a form with marked content of its own."""
+    page = pdf.pages[1]
+    form = pdf.make_stream(page.Contents.read_bytes())
+    form.Type, form.Subtype, form.StructParents = pikepdf.Name.XObject, pikepdf.Name.Form, 9
+    form.BBox, form.Resources = pikepdf.Array([0, 0, 612, 792]), page.obj.Resources
+    page.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Fm0=form))
+    page.obj.Contents = pdf.make_stream(b'q /Fm0 Do Q')
+    nums = pdf.Root.StructTreeRoot.ParentTree.Nums
+    nums.extend([9, nums[3]])
+    nums[3] = pikepdf.Array([])
+    for tag in pdf.Root.StructTreeRoot.K[0].K:
+        if tag.Pg.objgen == page.obj.objgen:
+            marked = [pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=page.obj, Stm=form, MCID=int(n)) for n in tag.K]
+            tag.K = pikepdf.Array(marked)
+
+
+def test_a_heading_that_a_form_draws_is_read(tmp_path, monkeypatch, left):
     """The text layer of a scan is a form with marked content of its own. Its object number changes when the PDF is saved."""
-
-    def into_a_form(pdf):
-        page = pdf.pages[1]
-        form = pdf.make_stream(page.Contents.read_bytes())
-        form.Type, form.Subtype, form.StructParents = pikepdf.Name.XObject, pikepdf.Name.Form, 9
-        form.BBox, form.Resources = pikepdf.Array([0, 0, 612, 792]), page.obj.Resources
-        page.obj.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Fm0=form))
-        page.obj.Contents = pdf.make_stream(b'q /Fm0 Do Q')
-        nums = pdf.Root.StructTreeRoot.ParentTree.Nums
-        nums.extend([9, nums[3]])
-        nums[3] = pikepdf.Array([])
-        for tag in pdf.Root.StructTreeRoot.K[0].K:
-            if tag.Pg.objgen == page.obj.objgen:
-                marked = [pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=page.obj, Stm=form, MCID=int(n)) for n in tag.K]
-                tag.K = pikepdf.Array(marked)
-
     lines = [(0, LABEL, 72, 700, None), (1, 'The Old', 72, 670, BIG), (2, 'Harbor', 72, 646, BIG)]
     path = chapter(tmp_path, lines=lines, tags=[('P', 2, [0]), ('H2', 2, [1, 2])], change=into_a_form)
     label, title = tag_names(path, 4, 5)
@@ -252,32 +259,51 @@ def written(tmp_path, log, intake=None):
     return md, page.replace('&quot;', '"').replace('&#x27;', "'"), record
 
 
-@pytest.mark.parametrize('code', [0x00, 0x07, 0x08, 0x0B, 0x0C, 0x0E, 0x1C, 0x1F, 0x7F], ids=hex)
-def test_a_control_character_has_a_mark(tmp_path, code):
-    """moralfoods has a BEL after each chapter number. Python takes some of the others for white space, so they would go without a word."""
+LEFT_OUT = 'Invisible control characters are left out of 1 row here so that the text can be read. This changes only the table, not the PDF.'
+EXACTLY = 'shown exactly as its text stands in the PDF:'
+
+
+@pytest.mark.parametrize('code', [0x00, 0x07, 0x08, 0x0B, 0x0C, 0x0E, 0x1C, 0x1F, 0x7F, 0x80, 0x9F], ids=hex)
+def test_a_control_character_is_left_out_and_the_record_keeps_it(tmp_path, code):
+    """moralfoods has a BEL after each chapter number. Python takes some of the others for white space, which would show a space that isn't there."""
     raw = f'1 {chr(code)}Health and Milk'
     log = joined(f'{raw}Rice', [[f'{chr(code)}Milk', 'Rice']], lines=[raw])
     md, page, record = written(tmp_path, log)
-    mark = f'[control U+{code:04X}]'
-    row = f'| PDF 2 | 1 {mark}Health and Milk | 1 {mark}Health and MilkRice | {CHECK}"{mark}Milk" and "Rice" |'
-    assert row in md.splitlines()
-    assert f'1 {mark}Health and MilkRice' in page and f'"{mark}Milk" and "Rice"' in page
-    assert chr(code) not in md and chr(code) not in page
+    assert f'| PDF 2 | 1 Health and Milk | 1 Health and MilkRice | {CHECK}"Milk" and "Rice" |' in md.splitlines()
+    assert '<td>1 Health and MilkRice</td>' in page and '"Milk" and "Rice"' in page
+    for text in (md, page):
+        assert chr(code) not in text and 'control U+' not in text
+        assert LEFT_OUT in text and EXACTLY not in text and 'without invisible control characters:' in text
     assert record['apply'][apply_headings.JOINED_HEADINGS] == log[apply_headings.JOINED_HEADINGS]
 
 
 def test_a_heading_is_shown_with_its_own_signs_and_whole(tmp_path):
-    text = 'Tea | Rice\t|| Milk \x07(1900) [a](b) ' + 'and more ' * 60 + 'end'
+    text = 'Tea | Rice\t|| Milk (1900) [a](b) ' + 'and more ' * 60 + 'end'
     md, page, _record = written(tmp_path, joined(text))
-    shown = 'Tea | Rice || Milk [control U+0007] (1900) [a] (b) ' + 'and more ' * 60 + 'end'
+    shown = 'Tea | Rice || Milk (1900) [a] (b) ' + 'and more ' * 60 + 'end'
     (row,) = [x for x in md.splitlines() if x.startswith('| PDF 2 | Chapter 1 |')]
     assert row == f'| PDF 2 | Chapter 1 | {shown.replace("|", chr(92) + "|")} | OK |'
     assert f'<td>{shown}</td>' in page
+    assert EXACTLY in md and 'control character' not in md and 'control character' not in page
+
+
+def test_the_note_counts_the_rows_with_an_invisible_character(tmp_path):
+    """A row counts once, wherever its characters are: in the text, in a line that was joined, or in a place where words touch."""
+    log = joined('1 \x07Tea\x07', lines=['\x071'])
+    fine = joined('Rice')[apply_headings.JOINED_HEADINGS]
+    only_line = joined('Milk', lines=['\x07'])[apply_headings.JOINED_HEADINGS]
+    log[apply_headings.JOINED_HEADINGS] += fine + only_line
+    md, page, record = written(tmp_path, log)
+    assert LEFT_OUT.replace('1 row ', '2 rows ') in md and LEFT_OUT.replace('1 row ', '2 rows ') in page
+    assert '| PDF 2 | 1 | 1 Tea | OK |' in md and '| PDF 2 | (no visible text) | Milk | OK |' in md
+    assert [row['text'] for row in record['apply'][apply_headings.JOINED_HEADINGS]] == ['1 \x07Tea\x07', 'Rice', 'Milk']
 
 
 def test_an_older_logs_lines_are_shown_the_same_way(tmp_path):
     md, page, _record = written(tmp_path, {'joined': [{'page': 2, 'text': '1 \x07', 'into': 'Tea | Rice'}]})
-    assert '| PDF 2 | 1 [control U+0007] | Tea \\| Rice |' in md and '<td>Tea | Rice</td>' in page
+    assert '| PDF 2 | 1 | Tea \\| Rice |' in md and '<td>Tea | Rice</td>' in page
+    for text in (md, page):
+        assert 'control U+' not in text and '\x07' not in text and LEFT_OUT in text
 
 
 @pytest.mark.parametrize('count', [1, 2])

@@ -33,13 +33,13 @@ FILE_LINES, FUNCTION_LINES, FUNCTION_STATEMENTS = 2500, 300, 150
 
 # file: the most lines it may have
 LONG_FILES = {
-    'decide.py': 2781,
-    'intake.py': 4706,
+    'decide.py': 2710,
+    'intake.py': 4695,
     'lib/glance.py': 3478,
-    'report.py': 7495,
-    'report_html.py': 2803,
-    'verify.py': 2949,
-    'webapp/runs.py': 2545,
+    'report.py': 7299,
+    'report_html.py': 2793,
+    'verify.py': 2875,
+    'webapp/runs.py': 2518,
 }
 
 # file: the functions in it, a function inside another one as outer.inner, each with the most (lines, statements) it may have
@@ -56,12 +56,12 @@ LONG_FUNCTIONS = {
     'lib/workorder_check.py': {'check': (541, 303)},
     'name_languages.py': {'main': (811, 305)},
     'report_html.py': {'review_html': (1100, 324)},
-    'review/server.py': {'_serve': (2176, 1164), '_serve.H.get': (375, 157), '_serve.H.post': (749, 317)},
+    'review/server.py': {'_serve': (2169, 1164), '_serve.H.get': (375, 157), '_serve.H.post': (742, 317)},
     'tools/dict_measure.py': {'run': (213, 161)},
     'tools/handedit_case.py': {'main': (350, 160)},
     'tools/intake_cases.py': {'build': (329, 199), 'main': (327, 115)},
     'webapp/home.py': {'page': (314, 101)},
-    'webapp/server.py': {'make': (1220, 725), 'make.H.get': (277, 182), 'make.H.post': (514, 270)},
+    'webapp/server.py': {'make': (1164, 722), 'make.H.get': (274, 179), 'make.H.post': (478, 270)},
 }
 
 # These were split up already, so no function in them may be listed above.

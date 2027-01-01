@@ -5,6 +5,8 @@ page, the run page, the batch page) and, later, for run_api.sh and batch_api.sh.
     actual(R, rec=)                             → what the run's AI calls cost: {usd, earlier_usd, calls, per_page_usd, original_call}
     batch(Rs, limit, folder=B)                  → the books of a batch added up; `folder` makes the money already spent the whole batch's
     batch_spent(B)                              → every book folder of a batch plus its PDFs moved to the Trash: the one definition of "spent"
+    unreadable(R), batch_unreadable(B)          → whether a part of what a PDF or a batch has cost can't be read (lib/costread.py). The amounts above
+                                                  are then only the part that can, with 'unreadable': True, and nothing more may be sent
     bound(x, limit)                             → a dollar cap for the step: the worst case rounded up to the cent, never above
                                                   the limit (02 M2)
     allowance(kind, forms, rows)                → a request's normal max tokens (decide.py; every kind has one line here)
@@ -28,8 +30,10 @@ basis}, or {none: reason} ("Not Available Yet"); an estimate made before it has 
 """
 
 import os, json, math, hashlib
+from collections.abc import Callable
 from typing import Any
-from lib import costhistory
+from lib import costhistory, costread
+from lib.costread import MOST_COST, UNREADABLE, amount, is_cost, unreadable  # noqa: F401  (the app reads them here)
 
 SCHEMA = 'cost-estimate/1'
 # the one place: decide.py, read_pages.py, name_languages.py, run_api.sh, batch_api.sh and the app read these (#155 (costs:
@@ -72,7 +76,7 @@ def allowance(kind, forms=0, rows=0):
 def _load(p):
     try:
         return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
 
 
@@ -395,6 +399,7 @@ def _run_paid(run: dict[str, Any]) -> float:
     six places, so they are added up again from the calls, which have each charge as it was. The sum counts as it is when they don't add up
     to it: when it is more than a millionth for each charge away from theirs. A saved reply from elsewhere cost nothing here: its usage is
     what the original run paid."""
+    run = costread.RUN(run)[0] or {}  # report.py gives it run.json as it is
     if run.get('response_from') and not run.get('own_reply'):
         return 0.0
     total = (run.get('usage') or {}).get('cost_usd') or 0.0
@@ -432,7 +437,10 @@ def _paid_in_flight(rec: Any) -> list[float]:
 def pages_paid(R):
     """What the page readings of an unfinished run have cost so far (page_reads_run.json), with every charge not known at
     its worst case (not_known); report.py moves it into the record."""
-    pr = _load(os.path.join(R, 'page_reads_run.json'))
+    return _pages_paid(costread.working(R)['page_reads'])
+
+
+def _pages_paid(pr):
     return _rounded_up(_page_money(pr)[0] + not_known(pr, 'pages'))
 
 
@@ -456,15 +464,11 @@ def language_paid(R):
     """What the language step of an unfinished run has cost so far (language_run.json; a saved reply from elsewhere
     costs nothing here), with what an earlier attempt in this folder paid (earlier_cost_usd) and every charge not known at
     its worst case (not_known, counted whatever the record's origin); report.py moves it into the record."""
-    lr = _load(os.path.join(R, 'language_run.json'))
+    return _language_paid(costread.working(R)['language_run'])
+
+
+def _language_paid(lr):
     return _rounded_up(_language_money(lr)[0] + not_known(lr))
-
-
-def check_paid(R):
-    """What the AI's check of a hand edit has cost this run folder (_handedit/ai_check.json, #100); report.py keeps it in the record."""
-    from lib import hecheck
-
-    return _rounded_up(_check_fields(hecheck.saved(R)))
 
 
 def ocr_lang_paid(R):
@@ -475,54 +479,72 @@ def ocr_lang_paid(R):
     return ocrlang.paid(R)
 
 
-def _ocr_lang_money(R, rec=None):
-    """(paid, calls) of the AI's language check: the record's ocr_lang_ai once the run has one, else the working file. Not rounded."""
+def _check_money(saved):
+    """(paid, calls) of a saved AI check: that of a hand edit (#100) or of the scanned pages' language (#211). Not rounded."""
+    paid = _check_fields(saved)
+    return paid, 1 if paid else 0
+
+
+def _attempts_paid(rows):
+    """Earlier attempts, a charge not known at its worst case."""
+    return sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in rows or [])
+
+
+def _before_work_order(parts):
     from lib import ocrlang
 
-    paid = _check_fields(rec.get('ocr_lang_ai') if rec else ocrlang.saved(R))
-    return paid, 1 if paid else 0
+    return (
+        _attempts_paid(parts['earlier_attempts'])
+        + _pages_paid(parts['page_reads'])
+        + _language_paid(parts['language_run'])
+        + ocrlang.total(ocrlang.exact(parts['ocr_lang_ai']))
+    )
 
 
-def _check_money(R, rec=None):
-    """(paid, calls) of the check of a hand edit: from the record's hand_edit.ai_check once the run has one, else the working file.
-    Not rounded."""
-    ck = ((rec or {}).get('hand_edit') or {}).get('ai_check') if rec else None
-    from lib import hecheck
+def before_work_order(R):
+    """What this folder has spent when decide.py starts: earlier attempts, page readings, language tags and the check of the scanned pages'
+    language, every charge not known at its worst case. costread.Unreadable when a part of it can't be read."""
+    costread.refuse(R)
+    return _rounded_up(_before_work_order(costread.working(R)))
 
-    paid = _check_fields(ck if isinstance(ck, dict) else hecheck.saved(R))
-    return paid, 1 if paid else 0
+
+def _known_spent(R):
+    parts = costread.working(R)
+    run = _run_paid(parts['run'] or {})
+    return _rounded_up(_before_work_order(parts) + run + _rounded_up(_check_fields(parts['ai_check'])))
 
 
 def book_spent(R):
     """What this run folder has spent toward the PDF's limit so far, for every paid step's book check (review 06, M2):
     earlier attempts (a charge not known counts at its worst case), the work order's own paid call (run.json, unless its
-    reply came from elsewhere), the page readings and the language step (their own files, this folder's money only)."""
-    att = _load(os.path.join(R, 'attempts.json')) or []
-    s = sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in att if isinstance(a, dict))
-    run = _load(os.path.join(R, 'run.json')) or {}
-    if not run.get('response_from') or run.get('own_reply'):
-        s += _run_paid(run)
-    return _rounded_up(s + pages_paid(R) + language_paid(R) + check_paid(R) + ocr_lang_paid(R))
+    reply came from elsewhere), the page readings and the language step (their own files, this folder's money only).
+    costread.Unreadable when a part of it can't be read: no limit can be checked then."""
+    costread.refuse(R)
+    return _known_spent(R)
+
+
+def _costs_blocked(R: str) -> dict[str, str]:
+    """Why an estimate can't be sent while a part of what its PDF has cost can't be read."""
+    from lib import damage
+
+    return {'code': 'costs', 'words': damage.pdf_costs(R).text}
 
 
 def _workorder(R):
     """The work-order call (decide.py): run.json's estimate; the fingerprint covers the estimate without the credit,
     request.json's sha256, the digest's sha256, the model and the prompt's sha256."""
-    run = _load(os.path.join(R, 'run.json')) or {}
+    parts = costread.working(R)
+    run = parts['run'] or {}
     e = run.get('estimate')
-    if not isinstance(e, dict) or 'worst_case_total_usd' not in e:
+    if not isinstance(e, dict) or not is_cost(e.get('worst_case_total_usd')):
         return None
     passes = e.get('passes') if isinstance(e.get('passes'), list) else None
+    if any(not isinstance(p, dict) or not is_cost(p.get('worst_case_usd') or 0) for p in passes or []):
+        return None  # an estimate with an amount that isn't one is no estimate
     per_call = max((p.get('worst_case_usd') or 0) for p in passes) if passes else e['worst_case_total_usd']
-    att = _load(os.path.join(R, 'attempts.json')) or []
     spent = e.get('spent_before_usd')
-    if spent is None:
-        spent = _rounded_up(
-            sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in att if isinstance(a, dict))
-            + pages_paid(R)
-            + language_paid(R)
-            + ocr_lang_paid(R)
-        )  # decide.py's sum: a charge not known counts at its worst case
+    if not is_cost(spent):
+        spent = _rounded_up(_before_work_order(parts))  # decide.py's sum: a charge not known counts at its worst case
     covered = {
         'estimate': {
             k: v for k, v in e.items() if k not in ('credit_available_usd', 'credit_is_key_limit', 'expected')
@@ -707,6 +729,31 @@ def credit_note(usd):
     return {'credit_note': KEY_LIMIT_NOTE} if isinstance(usd, KeyLimit) else {}
 
 
+WORD_SIGN_PCT = 15  # the share of pages from which lib/langfilter.py detect_dictionary takes word signs as strong
+
+
+def _layout_alone(hint: dict[str, Any]) -> bool:
+    """True when the hint's own signals say that only the page layout looked like a dictionary: no title or heading word for one, and
+    part-of-speech labels and verb tables on too few pages. Ordinary prose can have such a layout. A hint without its signals, or
+    with signals that can't be read, isn't known to be one: the warning stays, since it blocks nothing."""
+    signals = hint.get('signals')
+    if not isinstance(signals, dict) or signals.get('layout') is not True or signals.get('title') is not False:
+        return False
+    shares = [signals.get('pos_pages_pct'), signals.get('verb_pages_pct')]
+    return all(type(share) in (int, float) and share < WORD_SIGN_PCT for share in shares)
+
+
+def caution_of(hint: Any, excluded: Any) -> str | None:
+    """The kind of PDF to warn about before the AI is paid: "dictionary" or "catalog", or None. Only what the free language step
+    wrote counts (hint: its dictionary_hint, unless the page layout is its only sign; excluded: its count of the word forms not
+    sent, whatever the total). Words only: no limit, amount, fingerprint or gate reads it."""
+    if isinstance(hint, dict) and hint and not _layout_alone(hint):
+        return 'dictionary'
+    if isinstance(excluded, dict) and excluded.get('catalog_mode') is True:
+        return 'catalog'
+    return None
+
+
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).
     credit_read: a fresher credit read ("Check credit again", U8) used when the estimate's own couldn't be read; the same checks
@@ -731,7 +778,8 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     to_send = [
         p for p in x['passes'] or [] if not p.get('answered')
     ]  # without the answers a stopped run had received (decide.py)
-    credit = e.get('credit_available_usd')
+    costs_lost = unreadable(R)
+    credit = amount(e.get('credit_available_usd'))
     if credit is not None and e.get('credit_is_key_limit'):
         credit = KeyLimit(credit)
     if credit is None and credit_read is not None:
@@ -758,11 +806,13 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     )
     fits = {
         'per_call': per_call <= L['per_call_usd'],
-        'per_book': (total + x['spent_before']) <= per_book,
+        'per_book': (total + x['spent_before']) <= per_book and not costs_lost,
         'credit': None if credit is None else total <= credit,
     }
     blocked = None
-    if not claude:
+    if costs_lost:
+        blocked = _costs_blocked(R)
+    elif not claude:
         blocked = {
             'code': 'model',
             'words': "The AI model set for the app isn't one whose cost the app can check, so it can't be sent from here.",
@@ -787,6 +837,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             'words': "The credit couldn't be checked, so the cost can't be compared with it.",
         }
     fp = hashlib.sha256(json.dumps(x['covered'], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    caution = caution_of(x.get('dictionary_hint'), x.get('language_excluded'))
     return {
         'schema': SCHEMA,
         'kind': kind,
@@ -825,6 +876,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
         if le
         else None,
         'language_local': x.get('language_local') or 0,  # #123/#162: forms handled locally, at no cost
+        **({'caution': caution} if caution else {}),
         **({'dictionary_hint': x['dictionary_hint']} if x.get('dictionary_hint') else {}),
         **({'dictionary_settings': x['dictionary_settings']} if x.get('dictionary_settings') else {}),
         **(
@@ -881,14 +933,16 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
     credit = e.get('credit_available_usd')
     if credit is None and credit_read is not None:
         credit = credit_read
-    spent = book_spent(R)
+    spent, costs_lost = _known_spent(R), unreadable(R)
     fits = {
         'per_call': worst <= L['per_call_usd'],
-        'per_book': (worst + spent) <= L['per_book_usd'],
+        'per_book': (worst + spent) <= L['per_book_usd'] and not costs_lost,
         'credit': None if credit is None else worst <= credit,
     }
     blocked = None
-    if not claude:
+    if costs_lost:
+        blocked = _costs_blocked(R)
+    elif not claude:
         blocked = {
             'code': 'model',
             'words': "The AI model set for the app isn't one whose cost the app can check, so it can't be sent from here.",
@@ -944,6 +998,7 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
         'blocked': blocked,
         'expected': None,
         'note': e.get('note'),
+        'plan': e.get('fingerprint'),  # what would be sent, as handedit_check.py knows it
         **({'asks': e.get('asks') or []} if ask else {}),
         'fingerprint': hashlib.sha256(json.dumps(covered, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
         'bounds': {'MAX_USD': bound(worst, L['per_call_usd']), 'BOOK_MAX_USD': bound(worst + spent, L['per_book_usd'])},
@@ -969,14 +1024,16 @@ def ocr_lang_estimate(R, limits=None, credit_read=None):
     credit = e.get('credit_available_usd')
     if credit is None and credit_read is not None:
         credit = credit_read
-    spent = book_spent(R)
+    spent, costs_lost = _known_spent(R), unreadable(R)
     fits = {
         'per_call': worst <= min(cap, L['per_call_usd']),
-        'per_book': (worst + spent) <= L['per_book_usd'],
+        'per_book': (worst + spent) <= L['per_book_usd'] and not costs_lost,
         'credit': None if credit is None else worst <= credit,
     }
     blocked = None
-    if not claude:
+    if costs_lost:
+        blocked = _costs_blocked(R)
+    elif not claude:
         blocked = {
             'code': 'model',
             'words': "The AI model set for this check isn't one whose cost the app can check, so it can't be sent from here.",
@@ -1151,12 +1208,15 @@ def actual(R, rec=_READ, rd=None, call=True):
     part that retried a figure request cut off; expected_usd and estimate_usd: what was shown before it was sent. no_model:
     run.no_model, set for a run with no AI request at all (decide.py --no-model: a PDF edited by hand), whose calls are 0.
     usd is what the limits count (_rounded_up); exact_usd is the same before it is rounded, for a sum of several PDFs.
+    unreadable is there, and True, when a part of it can't be read (lib/costread.py): every amount is then only the part that can.
     rec: record.json as the caller already read it (None: there is none), so a page reads it once (#93); never changed here.
     rd: the caller's JSON reader, for the same reason. call=False: original_call is left out (None), which reads other runs' records."""
-    rd = rd or _load
-    if rec is _READ:
-        rec = rd(os.path.join(R, 'record.json'))
-    if rec:
+    found = costread.read(R, rd=rd) if rec is _READ else costread.read(R, rec, rd)
+    rec, parts, lost = found.record, found.parts, {} if found.whole else {'unreadable': True}
+    chk, chk_calls = _check_money(
+        parts['ai_check']
+    )  # the AI's check of a hand edit (#100): this folder's own money too
+    if rec:  # a record that is something else tells no cost: what the run's own files say counts
         run = rec.get('run') or {}
         nm = run.get('no_model') or None
         own = bool(run.get('own_reply'))
@@ -1164,14 +1224,13 @@ def actual(R, rec=_READ, rd=None, call=True):
         pages, page_calls, pr = _page_money(rec.get('page_reads'))
         lang, lang_calls = _language_money(rec.get('language_run'))
         pages, page_calls = pages + lang, page_calls + lang_calls  # the language step is this folder's own money too
-        chk, chk_calls = _check_money(R, rec)  # the AI's check of a hand edit (#100): this folder's own money too
         pages, page_calls = pages + chk, page_calls + chk_calls
-        ol, ol_calls = _ocr_lang_money(R, rec)  # #211: the AI's check of the scanned pages' language
+        ol, ol_calls = _check_money(rec.get('ocr_lang_ai'))  # #211: the AI's check of the scanned pages' language
         pages, page_calls = pages + ol, page_calls + ol_calls
         reused = saved and not pages
-        earlier = sum((a.get('cost_usd') or 0) for a in rec.get('earlier_attempts') or [] if isinstance(a, dict))
+        earlier = sum((a.get('cost_usd') or 0) for a in rec.get('earlier_attempts') or [])
         this = pages + (0.0 if saved else _run_paid(run))
-        if not saved and not own and isinstance(rec.get('cost_total_usd'), (int, float)):
+        if not saved and not own and rec.get('cost_total_usd') is not None:
             this = max(
                 rec['cost_total_usd'] - earlier, this
             )  # report.py's sum; a re-apply's record from before the page readings were kept in it has less
@@ -1182,7 +1241,11 @@ def actual(R, rec=_READ, rd=None, call=True):
             ai = origin.summary(rec) if call else {}
         except Exception:
             ai = {}
-        doc_pages = (rec.get('document') or {}).get('pages')
+        doc = rec.get('document')
+        doc_pages = doc.get('pages') if isinstance(doc, dict) else None
+        doc_pages = (
+            doc_pages if isinstance(doc_pages, int) else None
+        )  # a count that isn't a number gives no cost per page
         return {
             'usd': _rounded_up(this + earlier),
             'exact_usd': this + earlier,
@@ -1200,22 +1263,23 @@ def actual(R, rec=_READ, rd=None, call=True):
             'no_model': nm,
             'check_usd': _rounded_up(chk),
             'ocr_lang_usd': _rounded_up(ol),
+            **lost,
         }
-    run = rd(os.path.join(R, 'run.json')) or {}
-    att = rd(os.path.join(R, 'attempts.json')) or []
+    from lib import ocrlang
+
+    run, att = parts['run'] or {}, parts['earlier_attempts'] or []
     saved = bool(run.get('response_from')) and not run.get('own_reply')
-    pages, page_calls, pr = _page_money(rd(os.path.join(R, 'page_reads_run.json')))
-    lr = rd(os.path.join(R, 'language_run.json'))
+    pages, page_calls, pr = _page_money(parts['page_reads'])
+    lr = parts['language_run']
     lang, lang_calls = _language_money(lr)
     pages, page_calls = pages + lang, page_calls + lang_calls
-    chk, chk_calls = _check_money(R)
     pages, page_calls = pages + chk, page_calls + chk_calls
-    ol, ol_calls = _ocr_lang_money(R)  # #211
+    ol, ol_calls = _check_money(ocrlang.exact(parts['ocr_lang_ai']))  # #211
     pages, page_calls = pages + ol, page_calls + ol_calls
     reused = saved and not pages
     decided = 0.0 if saved else _run_paid(run)
     this = decided + pages
-    earlier = sum((a.get('cost_usd') or 0) for a in att if isinstance(a, dict))
+    earlier = sum((a.get('cost_usd') or 0) for a in att)
     return {
         'usd': _rounded_up(this + earlier),
         'exact_usd': this + earlier,
@@ -1231,9 +1295,12 @@ def actual(R, rec=_READ, rd=None, call=True):
         'no_model': run.get('no_model') or None,
         'check_usd': _rounded_up(chk),
         'ocr_lang_usd': _rounded_up(ol),
+        **lost,
     }
 
 
+NOT_ALL_READ = 'not including some charges in a damaged record'  # after every amount that is only a part of the cost
+COST_NOT_KNOWN = 'not known (damaged record)'  # in place of an amount when no part of it can be read
 NO_MODEL_WORDS = 'none (no AI request: a PDF edited by hand)'  # "AI Cost: …" for a run with no AI request at all
 CHECK_WORDS = (
     "the AI's check of a hand edit; no AI request for the decisions"  # #100: a hand edit that was checked by the AI
@@ -1242,8 +1309,13 @@ CHECK_WORDS = (
 
 def cost_words(a, so_far=False):
     """The words after "AI Cost:" or "Total Cost:", one source for the run page, the batch page and the terminal. a: {usd,
-    earlier_usd, retry_usd, expected_usd, estimate_usd}. "Max Estimated Cost" describes what was shown before sending, so when
+    earlier_usd, retry_usd, expected_usd, estimate_usd, unreadable}. "Max Estimated Cost" describes what was shown before sending, so when
     a previous attempt or a doubled retry was paid for the total is shown as an addition and says what the maximum leaves out."""
+    words = _cost_words(a, so_far)
+    return f'{words}, {NOT_ALL_READ}' if a.get('unreadable') else words
+
+
+def _cost_words(a, so_far):
     total = round(a.get('usd') or 0, 2)
     retry = min(round(a.get('retry_usd') or 0, 2), total)
     prev = min(
@@ -1272,6 +1344,8 @@ def cost_words(a, so_far=False):
 def after_line(R):
     """The terminal's line after a run, in the run page's words."""
     a = actual(R)
+    if a.get('unreadable'):
+        return 'AI Cost: ' + cost_words(a)
     if a.get('no_model') and not a['usd']:
         return 'AI Cost: ' + NO_MODEL_WORDS
     if a.get('no_model') and a.get('check_usd'):
@@ -1279,31 +1353,127 @@ def after_line(R):
     return 'AI Cost: none (a saved reply was used)' if a['reused'] else 'AI Cost: ' + cost_words(a)
 
 
-def still_trashed(B):
-    """The entries of a batch's trashed.json whose PDF is still in the Trash. One dragged back has its folder here again, and that
-    folder counts it. The one filter behind the batch's spent money, its page and summary.md."""
+TRASH_COSTS = 'trashed.json'  # in the batch's folder: its PDFs in the Trash and what each has cost
+TRASH_NOT_KNOWN = "The AI cost of this batch's PDFs in the Trash isn't known: their cost record is damaged"
+
+
+def _trash_entry(row: Any) -> bool:
+    """Whether an entry of trashed.json says which PDF it is and what it has cost. cost_unreadable: true says that its amounts are only the part
+    that could be read when it was moved."""
+    return (
+        isinstance(row, dict)
+        and isinstance(row.get('name'), str)
+        and is_cost(row.get('cost_usd'))
+        and is_cost(row.get('not_known_usd', 0))
+        and type(row.get('cost_unreadable', False)) is bool
+    )
+
+
+def trash_file_damaged(B: str) -> bool:
+    """Whether the batch has a trashed.json that can't be read, or with an entry that can't."""
+    path = os.path.join(B, TRASH_COSTS)
+    if not os.path.lexists(path):
+        return False
+    data = _load(path)
+    return not isinstance(data, list) or not all(_trash_entry(row) for row in data)
+
+
+def trash_lists_kept(B: str) -> list[str]:
+    """The damaged ones that were kept beside a new one (webapp/savedfiles.py). OSError when the batch's folder can't be looked into."""
     try:
-        here = {e.name for e in os.scandir(B) if e.is_dir()}
+        return sorted(name for name in os.listdir(B) if name.startswith(TRASH_COSTS + UNREADABLE))
+    except (FileNotFoundError, NotADirectoryError):  # no folder yet
+        return []
+
+
+def trash_list_damaged(B: str) -> bool:
+    """Whether the batch's list of what its PDFs in the Trash have cost can't be read, now or before."""
+    try:
+        return bool(trash_lists_kept(B)) or trash_file_damaged(B)
     except OSError:
-        here = set()
+        return True
+
+
+def trash_costs_damaged(B: str) -> bool:
+    """Whether what the batch's PDFs in the Trash have cost can't be read: that list, or the costs of one when it was moved. It counts toward the
+    batch limit, so nothing of the batch is sent then."""
+    return trash_list_damaged(B) or any(row.get('cost_unreadable') for row in still_trashed(B))
+
+
+def batch_unreadable(B: str, rd: costread.Reader | None = None, each: Callable[[str], bool] | None = None) -> bool:
+    """Whether a part of what the whole batch has cost can't be read: of a PDF in it, whatever its state, or of one in the Trash. Whoever would send
+    something of the batch asks this first. each(R): unreadable(R), from a caller that remembers it."""
+    return trash_costs_damaged(B) or any(each(R) if each else unreadable(R, rd) for R in pdf_folders(B))
+
+
+def pdf_folders(B: str) -> list[str]:
+    try:
+        return sorted(e.path for e in os.scandir(B) if e.is_dir() and not e.name.startswith('.'))
+    except OSError:  # no folder yet; or it can't be looked into: trash_costs_damaged() says so
+        return []
+
+
+def trash_shown(B: str) -> dict[str, Any]:
+    """The batch's PDFs in the Trash, for whoever shows them: {n: how many, cost_usd: what can be read of their cost}, and, when not all of it can,
+    unread: for how many it can't (None: that can't be told)."""
+    rows = still_trashed(B)
+    shown = {'n': len(rows), 'cost_usd': round(sum(row['cost_usd'] for row in rows), 6)}
+    if not trash_costs_damaged(B):
+        return shown
+    data = _load(os.path.join(B, TRASH_COSTS))
+    if not isinstance(data, list) or trash_lists_kept(B):
+        return {**shown, 'unread': None}
+    here = {os.path.basename(R) for R in pdf_folders(B)}
+    lost = [x for x in data if not _trash_entry(x) and not (isinstance(x, dict) and x.get('name') in list(here))]
+    return {**shown, 'n': len(rows) + len(lost), 'unread': len(lost) + sum(1 for x in rows if x.get('cost_unreadable'))}
+
+
+def trash_line(B: str, counted: bool) -> str:
+    """summary.md's line about the batch's PDFs in the Trash, '' without any. counted: whether the cost above it includes theirs."""
+    shown = trash_shown(B)
+    n, unread = shown['n'], shown.get('unread', 0)
+    if not n:
+        return '' if unread == 0 else TRASH_NOT_KNOWN
+    moved = f'{n} PDF{"" if n == 1 else "s"} moved to the Trash'
+    if unread == n and not shown['cost_usd']:
+        return f'{moved} (AI cost {COST_NOT_KNOWN})'
+    part = '; some of their cost records are damaged' if unread is None else ''
+    if unread:
+        part = f'; the cost record{" of 1 is" if unread == 1 else f"s of {unread} are"} damaged'
+    return f'{moved} (AI cost ${shown["cost_usd"]:.3f}{part}), {"counted" if counted else "not counted"} above'
+
+
+def still_trashed(B: str) -> list[dict[str, Any]]:
+    """The entries of a batch's trashed.json whose PDF is still in the Trash. One dragged back has its folder here again, and that
+    folder counts it; another folder of its name (`ino`, the folder that moved: kept since 2026-12-31) doesn't. The one filter behind the
+    batch's spent money, its page and summary.md. An entry that can't be read is left out: whoever adds these up also asks
+    trash_costs_damaged(), so what is missing is never taken for $0."""
+    try:
+        here = {e.name: e.inode() for e in os.scandir(B) if e.is_dir()}
+    except OSError:
+        here = {}
+    data = _load(os.path.join(B, TRASH_COSTS))
+    if not isinstance(data, list):
+        return []
     return [
-        x for x in _load(os.path.join(B, 'trashed.json')) or [] if isinstance(x, dict) and x.get('name') not in here
+        x for x in data if _trash_entry(x) and (x['name'] not in here or x.get('ino') not in (None, here[x['name']]))
     ]
 
 
-def batch_spent(B, rd=None):
+def batch_spent(B, rd=None, without=()):
     """What the whole batch has spent: every book folder in it, whatever its state (waiting for review, finished, stopped), and
     the PDFs moved to the Trash (their folders are gone; trashed.json keeps their cost). The one definition behind the batch
     limit, the page's "Total Cost" and batch_api.sh's check. {usd, earlier_usd, retry_usd, trashed_usd}. usd is rounded up
     once, after adding up what was paid, so nothing is lost for each PDF. rd: a page's JSON reader (path → data or None), so each record is
-    read once per page (#93)."""
+    read once per page (#93). unreadable is there, and True, when a part of the cost can't be read, of a PDF in the batch or in the Trash: usd is
+    then only the least it was. without: the names of PDFs in it that the caller counts itself (webapp/sharedmoney.py)."""
     usd = earlier = retry = 0.0
-    try:
-        dirs = sorted(e.path for e in os.scandir(B) if e.is_dir() and not e.name.startswith('.'))
-    except OSError:
-        dirs = []
-    for R in dirs:
+    lost = trash_costs_damaged(B)
+    for R in pdf_folders(B):
+        if os.path.basename(R) in without:
+            continue
         a = actual(R, rd(os.path.join(R, 'record.json'))) if rd else actual(R)
+        lost = lost or 'unreadable' in a
         usd += a['exact_usd']
         earlier += a['earlier_usd']
         retry += a['retry_usd']
@@ -1313,6 +1483,7 @@ def batch_spent(B, rd=None):
         'earlier_usd': round(earlier, 6),
         'retry_usd': round(retry, 6),
         'trashed_usd': round(trashed, 6),
+        **({'unreadable': True} if lost else {}),
     }
 
 
@@ -1322,7 +1493,7 @@ def shown_words(B, shown, so_far=False, rd=None):
     sp = batch_spent(B, rd)
     return cost_words(
         {
-            'usd': sp['usd'],
+            **sp,
             'earlier_usd': shown.get('spent_usd') or 0,
             'retry_usd': max(0, sp['retry_usd'] - (shown.get('retry_usd') or 0)),
             'expected_usd': shown.get('expected_usd'),
@@ -1335,7 +1506,9 @@ def shown_words(B, shown, so_far=False, rd=None):
 def progress_words(B, name):
     """What batch_api.sh prints after each PDF: its cost and the batch's running total."""
     shown = _load(os.path.join(B, '.shown.json')) or {}
-    return f' · AI Cost: ${actual(os.path.join(B, name))["usd"]:.2f} · Total Cost: {shown_words(B, shown, so_far=True)}'
+    a = actual(os.path.join(B, name))
+    part = f', {NOT_ALL_READ}' if a.get('unreadable') else ''
+    return f' · AI Cost: ${a["usd"]:.2f}{part} · Total Cost: {shown_words(B, shown, so_far=True)}'
 
 
 def retry_env(L):
@@ -1363,7 +1536,11 @@ def batch_advice(fit_n):
 
 def batch_over_words(total):
     """Why a batch over its limit is refused: the most it could cost (with what it already spent, and what earlier requests may
-    have cost), the limit named, and the amount to set (over_limit_words)."""
+    have cost), the limit named, and the amount to set (over_limit_words). Or that what it has spent can't be read."""
+    if total.get('unreadable'):
+        from lib import damage
+
+        return damage.batch_costs(total['folder']).text
     return over_limit_words(
         'per_batch', total['ceiling_usd'], total['limit_usd'], total['spent_usd'], total['not_known_usd']
     )
@@ -1373,7 +1550,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
     """The books of a batch added up: the worst case of every book still to send (one with a complete saved reply adds
     nothing), what was spent so far, and whether spent + worst case fits the batch limit, and the worst case the credit.
     not_known_usd: what earlier requests may have cost beside that. It counts toward the batch limit, as in batch_api.sh's own
-    check, and never as money spent.
+    check, and never as money spent. When a part of what was spent can't be read, it never fits (unreadable says so).
     folder: the batch's folder, so "spent" is the whole batch's (batch_spent), not only these books'. rd: as batch_spent()."""
     from lib import requestbudget  # here, because it reads the costs from this file
 
@@ -1445,6 +1622,9 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             break
         room -= c
         fit_n += 1
+    costs_lost = bool(sp.get('unreadable')) or any(unreadable(R, rd) for R in Rs)
+    # False: every PDF left goes on from its complete saved reply, free, so no limit or credit is in its way. One without an estimate may send
+    sends = any(b['estimate'] or b['adds_usd'] is None for b in books)
     return {
         'schema': SCHEMA,
         'books': books,
@@ -1467,12 +1647,17 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
         'not_known_usd': unknown,
         'retry_usd': sp['retry_usd'],
         'could_cost_usd': could,
-        'fit_n': fit_n,
+        'fit_n': 0 if costs_lost else fit_n,
+        **({'unreadable': True, 'folder': folder or os.path.dirname(Rs[0])} if costs_lost else {}),
         'credit_usd': credit,
         **credit_note(credit),
         'limit_usd': lim,
         'language_local': local,
-        'fits': {'batch': could <= lim, 'credit': None if credit is None else ceiling <= credit},
+        'sends': sends,
+        'fits': {
+            'batch': (could <= lim or not sends) and not costs_lost,
+            'credit': None if credit is None else ceiling <= credit,
+        },
         'blocked': blocked,
         'bounds': {
             'MAX_USD': bound(per_call, L['per_call_usd']) if per_call else None,

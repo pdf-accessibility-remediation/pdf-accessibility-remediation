@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 30, 2026, at 7:55 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 75.5s · reuse saved reply 1.7s · apply 78.0s · verify 36.6s · total 193.2s
+Time: intake 0.8s · audit 76.0s · reuse saved reply 1.7s · apply 88.5s · verify 42.8s · total 209.8s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 1.4s · audit 75.5s · reuse saved reply 1.7s · apply 78.0s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 19 (6 deferred by the AI · 3 deferred by the pipeline · 10 CHECK rows)  
+**Needs a person:** 18 (6 deferred by the AI · 3 deferred by the pipeline · 9 CHECK rows)  
 **AI decisions:** 131 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 166 · tag-tree index entries 57 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
+**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 167 · tag-tree index entries 57 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 5 WCAG rules failing before (114 places) → 2 after (2 places) · 0 newly failing · 11 rules not checked
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 2 links whose only text is a web address (PDF 5 (printed iv), PDF 158 (printed 133)) | PDF 5 (printed iv), PDF 158 (printed 133) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Marked text not reachable from the tag tree: 1 orphan run | see Automated Checks | [Automated Checks](#automated-checks) |
-| Links missing text or description: 1 unresolved | see §11 | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Nested links (a link inside another link): 11 | see §11 | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
-| Work-order decisions not applied: 5 spoken texts (it adds or changes words or punctuation) · 1 other decision (the two do not stand in the same part of the tag tree) | 6 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§20](#20-decisions-not-applied-6) |
-| … and 14 more | | §8, §15, §16, §18, §19 |
+| Marked text not reachable from the tag tree: 1 orphan run (PDF 8 (printed vii)) | PDF 8 (printed vii) | [Automated Checks](#automated-checks) |
+| Nested links (a link inside another link): 11 (PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259)) | PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259) | [§11](#11-links-whose-description-was-only-a-url-13-and-4-addresses-that-look-broken) |
+| Work-order decisions not applied: 5 spoken texts (it adds or changes words or punctuation) · 1 line to join to a heading (the two do not stand in the same part of the tag tree) | 6 pages, PDF 4 (printed iii) to PDF 175 (printed 150) | [§20](#20-decisions-not-applied-6) |
+| Fonts not embedded or missing character maps: 1 not embedded | PDF 4 (printed iii), PDF 126 (printed 101), PDF 213 (printed 188), PDF 244 (printed 219) | [§8](#8-fonts) |
+| … and 13 more | | §8, §15, §16, §18, §19 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -52,7 +52,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
-| Empty tags removed when proven empty | OK | 166 removed |
+| Empty tags removed when proven empty | OK | 167 removed |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
 | No empty tables | OK | none |
 | No empty tags | OK | 0 empty tags |
@@ -60,10 +60,10 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every caption grouped with its figure | OK | all grouped |
 | No link whose only text is a URL | **CHECK** | 2: PDF 5 (printed iv), PDF 158 (printed 133) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
-| All marked text reachable from the tag tree | **CHECK** | 1 orphan run |
+| All marked text reachable from the tag tree | **CHECK** | 1 orphan run (PDF 8 (printed vii)) |
 | One Document root | OK | Document 1 |
-| Every link tied to its text and described | **CHECK** | 1 unresolved · 0 without description · 0 pointing to no annotation |
-| No link nested inside another | **CHECK** | 11 |
+| Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
+| No link nested inside another | **CHECK** | 11 (PDF 272 (printed 247), PDF 278 (printed 253), PDF 284 (printed 259)) |
 | Headings: no skipped levels | OK | H1 1 · H2 16 · H3 49 · H4 5 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 25 figures, 0 placeholder |
@@ -140,18 +140,18 @@ Heading levels by style (as applied):
 |---|---|---|---:|
 | Artifact | Div | RoleMap (added: the style had no mapping) | 1 |
 
-**Check the spaces in 5 joined headings.** Some words touch in the PDF, so a screen reader may read two words as one. Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.
-
 Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
 
 | Page | Lines joined | Heading in the PDF | Spaces between words |
 |---|---|---|---|
-| PDF 54 (printed 29) | CHAPTER 1 | CHAPTER 1 The Coastal Society:Historical and Vernacular Geographies | **CHECK**: no space between "Society:" and "Historical" |
-| PDF 80 (printed 55) | CHAPTER 2 | CHAPTER 2 Doing and Making Religionin Vietnam | **CHECK**: no space between "Religion" and "in" |
-| PDF 106 (printed 81) | CHAPTER 3 | CHAPTER 3 Between Land and Sea: Spatial and SocialBoundaries among Fishersand Farmers | **CHECK**: no space between "Social" and "Boundaries", "Fishers" and "and" |
-| PDF 132 (printed 107) | and Indiscipline among · State Agents, Religious · Modernizers, and Fishers | Discipline, Purification,and Indiscipline amongState Agents, ReligiousModernizers, and Fishers | **CHECK**: no space between "Purification," and "and", "among" and "State", "Religious" and "Modernizers," |
-| PDF 152 (printed 127) | CHAPTER 5 | CHAPTER 5 Making the Paracels andSpratlys Vietnamese throughCommemoration | **CHECK**: no space between "and" and "Spratlys", "through" and "Commemoration" |
+| PDF 54 (printed 29) | CHAPTER 1 | CHAPTER 1 The Coastal Society: Historical and Vernacular Geographies | OK |
+| PDF 80 (printed 55) | CHAPTER 2 | CHAPTER 2 Doing and Making Religion in Vietnam | OK |
+| PDF 106 (printed 81) | CHAPTER 3 | CHAPTER 3 Between Land and Sea: Spatial and Social Boundaries among Fishers and Farmers | OK |
+| PDF 132 (printed 107) | and Indiscipline among · State Agents, Religious · Modernizers, and Fishers | Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers | OK |
+| PDF 152 (printed 127) | CHAPTER 5 | CHAPTER 5 Making the Paracels and Spratlys Vietnamese through Commemoration | OK |
 | PDF 186 (printed 161) | CHAPTER 6 | CHAPTER 6 Women and New Gendered Ritual Divisions | OK |
+
+The pipeline added the missing spaces to 5 joined headings for screen readers. The printed text of those headings did not change.
 
 Headings the pipeline made ordinary text. Check that none of them is a heading:
 
@@ -343,19 +343,19 @@ Link addresses that look broken (listed, not changed):
 - PDF 214 (printed 189): `http:Trˆˆi).13`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 - PDF 244 (printed 219): `http:Vietnam].Hà`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 
-### 12. Empty Tags (166 removed, 0 kept)
+### 12. Empty Tags (167 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText or E, and nothing in the file uses it. An ID keeps it only when something names that ID, and an index entry only when something uses that entry. Spoken text that is white space keeps it only where it may separate two words. Table cells are never removed one by one; a table goes only when every part is empty.
 
-- Removed: 62 Link, 54 TOCI, 19 P, 18 TOCI_Page, 4 Sect, 3 Index, 2 TOC, 2 Div, 2 Part
+- Removed: 62 Link, 54 TOCI, 20 P, 18 TOCI_Page, 4 Sect, 3 Index, 2 TOC, 2 Div, 2 Part
 - 3 unused index entries that named removed tags were cleared (page: not on this tag)
 - Empty Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), Link (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI_Page (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag), TOCI (page: not on this tag) removed (no content under them)
 
 ### 13. Tag-tree Index Entries Cleared (8)
 
-Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
+Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed. No action is required.
 
-- ParentTree, PDF 8 (printed vii): MCID 13 (Figure), MCID 21 (TOCI_Page), MCID 23 (TOCI_Title), MCID 24 (TOCI_Page), MCID 26 (TOCI_Title), MCID 27 (TOCI_Page), MCID 29 (TOCI_Title), MCID 30 (TOCI_Page)
+- PDF 8 (printed vii): 8 entries
 
 ### 14. Structure Left for a Person
 
@@ -379,7 +379,7 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (960b1f6878ff). Co
 PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.4.1-1: font program embedding (text stays readable through its Unicode mapping) (1 before → 1 after, PDF 4 (printed iii)), still failing
-- 7.9-1: Note ID (verify.py checks it separately) (60 before → 0 after, PDF 31 (printed 6), PDF 36 (printed 11), PDF 40 (printed 15), PDF 44 (printed 19), PDF 46 (printed 21), PDF 49 (printed 24), PDF 54 (printed 29), PDF 60 (printed 35), PDF 61 (printed 36), PDF 64 (printed 39), PDF 67 (printed 42), PDF 70 (printed 45), PDF 73 (printed 48), PDF 81 (printed 56), PDF 84 (printed 59), PDF 86 (printed 61), PDF 87 (printed 62), PDF 94 (printed 69), PDF 98 (printed 73), PDF 99 (printed 74), PDF 100 (printed 75), PDF 101 (printed 76), PDF 102 (printed 77), PDF 108 (printed 83), PDF 109 (printed 84), PDF 112 (printed 87), PDF 114 (printed 89), PDF 115 (printed 90), PDF 123 (printed 98), PDF 127 (printed 102), PDF 137 (printed 112), PDF 139 (printed 114), PDF 140 (printed 115), PDF 142 (printed 117), PDF 143 (printed 118), PDF 145 (printed 120), PDF 152 (printed 127), PDF 158 (printed 133), PDF 165 (printed 140), PDF 167 (printed 142), PDF 172 (printed 147), PDF 178 (printed 153), PDF 180 (printed 155), PDF 192 (printed 167), PDF 196 (printed 171), PDF 197 (printed 172), PDF 198 (printed 173), PDF 203 (printed 178), PDF 204 (printed 179), PDF 205 (printed 180), PDF 206 (printed 181), PDF 209 (printed 184), PDF 214 (printed 189)), fixed by the pipeline
+- 7.9-1: Note ID (60 before → 0 after, PDF 31 (printed 6), PDF 36 (printed 11), PDF 40 (printed 15), PDF 44 (printed 19), PDF 46 (printed 21), PDF 49 (printed 24), PDF 54 (printed 29), PDF 60 (printed 35), PDF 61 (printed 36), PDF 64 (printed 39), PDF 67 (printed 42), PDF 70 (printed 45), PDF 73 (printed 48), PDF 81 (printed 56), PDF 84 (printed 59), PDF 86 (printed 61), PDF 87 (printed 62), PDF 94 (printed 69), PDF 98 (printed 73), PDF 99 (printed 74), PDF 100 (printed 75), PDF 101 (printed 76), PDF 102 (printed 77), PDF 108 (printed 83), PDF 109 (printed 84), PDF 112 (printed 87), PDF 114 (printed 89), PDF 115 (printed 90), PDF 123 (printed 98), PDF 127 (printed 102), PDF 137 (printed 112), PDF 139 (printed 114), PDF 140 (printed 115), PDF 142 (printed 117), PDF 143 (printed 118), PDF 145 (printed 120), PDF 152 (printed 127), PDF 158 (printed 133), PDF 165 (printed 140), PDF 167 (printed 142), PDF 172 (printed 147), PDF 178 (printed 153), PDF 180 (printed 155), PDF 192 (printed 167), PDF 196 (printed 171), PDF 197 (printed 172), PDF 198 (printed 173), PDF 203 (printed 178), PDF 204 (printed 179), PDF 205 (printed 180), PDF 206 (printed 181), PDF 209 (printed 184), PDF 214 (printed 189)), fixed by the pipeline
 
 ### 16. WCAG Checks veraPDF Does Not Make
 
@@ -428,12 +428,12 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **join 9979 0 into 9977 0**: the two do not stand in the same part of the tag tree
-- **actual_text 11514 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies"
-- **actual_text 11712 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’"
-- **actual_text 11748 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn"
-- **actual_text 11880 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Ancestors and ghosts of Lý Sοn", the spoken text "Ancestors and ghosts of Lý Sơn"
-- **actual_text 11896 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Local contestations of the Pha. m’s female ancestor", the spoken text "Local contestations of the Phạm’s female ancestor"
+- **Line to join to a heading** on PDF 4 (printed iii): the two do not stand in the same part of the tag tree.
+- **Spoken text** on PDF 56 (printed 31): it adds or changes words or punctuation: the text in the PDF reads "Cham and Viê.t legacies", the spoken text "Cham and Việt legacies".
+- **Spoken text** on PDF 116 (printed 91): it adds or changes words or punctuation: the text in the PDF reads "Va.n as ‘guild’ and ‘territorial unit’", the spoken text "Vạn as ‘guild’ and ‘territorial unit’".
+- **Spoken text** on PDF 126 (printed 101): it adds or changes words or punctuation: the text in the PDF reads "Growing status of the va.n", the spoken text "Growing status of the vạn".
+- **Spoken text** on PDF 170 (printed 145): it adds or changes words or punctuation: the text in the PDF reads "Ancestors and ghosts of Lý Sοn", the spoken text "Ancestors and ghosts of Lý Sơn".
+- **Spoken text** on PDF 175 (printed 150): it adds or changes words or punctuation: the text in the PDF reads "Local contestations of the Pha. m’s female ancestor", the spoken text "Local contestations of the Phạm’s female ancestor".
 
 ### 21. Language Tags
 
@@ -479,15 +479,16 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: URL-only description replaced by the sentence around it | 11 |
 | links: the same description for the rest of an address on another line | 11 |
 | notes: unique /ID added | 60 |
-| structure: empty tag removed (proven empty) | 166 |
+| structure: empty tag removed (proven empty) | 167 |
 | structure: unused index entries of removed empty tags cleared | 3 |
 | hyphens: word joined across a line end (spoken text) | 700 |
+| heading: missing space added where two of its lines meet (spoken text) | 9 |
 | back matter: bibliography entry tagged BibEntry | 304 |
 | back matter: index wrapped in Index | 1 |
 | list: tag that stood directly in it given a list item | 14 |
 | links: named by their own contents entry | 22 |
 | tag tree index: entries repaired | 49 |
-| tag tree index: entries pointing outside the tree cleared (ParentTree) | 8 |
+| tag tree index: entries pointing outside the tree cleared | 8 |
 
 Line-end hyphens (checklist 3.3): 700 of 783 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 83 are left as printed (34 keep their hyphen; 12 can't be told by the word list or the book; 13 sit at a page or column break, or have something between the halves; 24 were refused by a check).
 

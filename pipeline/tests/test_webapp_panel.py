@@ -1152,8 +1152,8 @@ def test_steps_in_plain_words():
         w = logs.plain(s['label'] if isinstance(s, dict) else s)
         assert not re.search(r'\d/\d|OpenRouter', w), w
     assert (
-        "!st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :"
-        in src('webapp/panel.js')
+        "!st.waiting.reviewed ? (working ? 'In progress' : st.job_held && !st.live_review ? 'Not ready to review' : "
+        "st.held ? 'AI suggestions missing' : 'Ready to review') :" in src('webapp/panel.js')
     )  # #151; "Ready to Review" only once the job has ended
     assert "(j.first ? 'Stop reviewing (your choices are saved)' : 'Stop reviewing (the session stays open)')" in src(
         'webapp/panel.js'
@@ -1229,7 +1229,7 @@ def test_the_page_shows_no_log_or_command_and_every_job(app):
         'Log and command' not in js
         and 'The same from a terminal' not in js
         and 'Previous Jobs (' in js
-        and "<li>The job\\'s full output, for whoever looks after the app: ' + esc(d.log)" in js
+        and "<li>The job\\'s full output: ' + esc(d.log)" in js
     )
     assert 'Earlier jobs' not in js and v['action'] == 'Apply 11' and v['result'] == 'failed (10:00 AM)'
     assert 'aria-hidden="true"></span>' in js and 'pp-spin' in js
@@ -1650,10 +1650,9 @@ def test_in_page_link_targets_take_focus():
         '<main id="main" tabindex="-1">' in src('report_html.py')
         and src('report_html.py').count('<main id="main" tabindex="-1">') == 2
     )
-    assert (
-        "el.setAttribute('tabindex', '-1'); el.classList.add('hit'); el.scrollIntoView({block: 'center'}); el.focus({preventScroll: true});"
-        in src('report_html.py')
-    )
+    assert "clearHit(); el.setAttribute('tabindex', '-1'); el.classList.add('hit');" in src(
+        'report_html.py'
+    ) and "? 'start' : 'center'}); el.focus({preventScroll: true});" in src('report_html.py')
     js, page, srv = src('webapp/panel.js'), src('review/page.html'), src('webapp/server.py')
     assert (
         "if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');\n  t.scrollIntoView(); t.focus({ preventScroll: true });"
@@ -2447,7 +2446,9 @@ def test_a_claim_left_starting_is_recovered_and_any_error_is_refused(setup, monk
     monkeypatch.setattr(runs, 'start_first_apply', boom)
     runs.auto_apply(s)
     x = jobs.load(s['jobs'], j['id'])
-    assert x['then_job'] == 'refused' and 'problem in the app' in x['then_why']
+    assert x['then_job'] == 'refused' and x['then_why'].startswith(
+        "The reviewed decisions couldn't be applied. Try again. "
+    )
     jobs.update(s['jobs'], j['id'], then_job='starting', then_why=None)
     jobs.recover(s['jobs'])
     assert jobs.load(s['jobs'], j['id'])['then_job'] is None

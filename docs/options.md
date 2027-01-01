@@ -17,6 +17,7 @@ These settings change what one run or batch does. Put them before the command, f
 | `REPLY=path/to/reply.txt` | Reuses a saved AI reply instead of making an AI request (no cost). The file holds the AI's text, the API's response, or a work order as plain JSON (see [Saved replies](batch-runs.md#saved-replies)). A relative path is taken from the folder you run the command in |
 | `REPLAY_MODE=compare` | With `REPLY=` or `FROM=`: applies saved AI answers to a PDF whose audit has changed, using only the answers that still fit, and lists the rest. The default, `exact`, stops at any change (see [Exact replays and comparisons](batch-runs.md#exact-replays-and-comparisons)) |
 | `REVIEW=1` | Stops after the AI's decisions so a reviewer can approve, change or reject each one before anything is applied. One PDF at a time, not in batches (see [Reviewing the work order](review-step.md)) |
+| `SAVED_REPLY_ONLY=1` | Finishes a PDF from its saved AI reply when a cost record is damaged. Nothing is sent (see [Finishing from a saved reply](#finishing-from-a-saved-reply)) |
 | `AI_RETRY=1` | A run held at its review stop because AI requests did not finish: asks the AI again for what is missing, then stops for review again (no new work order). The unfinished page readings go first; the language suggestions are estimated again afterward and sent by the next `AI_RETRY=1`. Use the same command as the run, without `REVIEW=1` (see [Missing AI suggestions](review-step.md#missing-ai-suggestions)) |
 | `REVIEW_DRYRUN=off` | With `REVIEW=1`: skips the trial run of the apply step at the review stop (see [The trial run at the review stop](#the-trial-run-at-the-review-stop)) |
 | `DECIDE=none` | No AI request at all: the work order starts empty and a reviewer fills it in, $0 (see [No AI request](#no-ai-request)) |
@@ -178,8 +179,8 @@ cost, with no AI request and no network. When every page was read, the step says
 
 Pages an
 interruption left unread are read then, under the step's own estimate, limit and credit, as on a first run. The app's
-"Try again" runs with `PAGE_READS=off` (it shows no new estimate), so there they are not read: review.md lists them for a
-reviewer. Pages read and paid for whose readings were not applied are reported as such, never as "not read".
+"Try again" runs with `PAGE_READS=off` (it shows no new estimate), and so does a PDF of a batch that goes on from its own reply.
+There they are not read. The review then holds, and "Ask the AI again" shows what reading them could cost. Pages read and paid for whose readings were not applied are reported as such, never as "not read".
 
 `PAGE_READS=all` is for an English PDF with Hawaiian words on most pages. The audit lists the pages to read, so a run already audited without it needs a fresh audit. See [OCR words](ocr-words.md#pages-read-whole).
 
@@ -200,7 +201,9 @@ No request is made:
   'Language Tags: Not Done' and can't be Ready. Add LANG_TAGS=on to include them." (An `AUTO=1` batch spends without asking, so the step stays off unless
   you turn it on.)
 
-A retry that reuses the run's own reply keeps the tags already paid for.
+A retry that reuses the run's own reply keeps the tags already paid for. When the step never ran, because the run stopped
+before it, the retry sends nothing either. When the run had an estimate, as every run in the app has, its review then holds, and the AI can be
+asked for the tags with "Ask the AI again" (`AI_RETRY=1`).
 
 Words in Han characters alone with a reading printed beside every place (kana or a Hepburn word, pinyin, hangul or
 a Korean romanization), all naming one language, are decided locally and
@@ -269,7 +272,31 @@ A run label that already holds a finished run is refused, so earlier results are
 - **A run of several requests that stopped partway** (the work order with its figure or additional requests) goes on from the answers it had received: only the missing requests are sent, and the estimate and the limits count only those. When kept answers can't be used, nothing is sent before an estimate has shown the new cost. What the stopped run paid is counted once. See [files.md](files.md) for the files it keeps and when they are used.
 - **A complete reply that couldn't be read as a work order** is read again first, with no new charge (useful after a pipeline fix). Only if it still can't be read is its cost logged and a new request made.
 
+**The saved AI answers are used only for the PDF they were made for.** If the PDF was replaced since, the command is refused and nothing changes: use the run's own PDF, or start a new run. The answers are also used with the OCR and tagging they were made for. To use other OCR settings, start a new run.
+
+**In a batch, a run is also refused while the costs of another PDF of that batch can't be read,** because the batch limit can't be checked then. An estimate and a finish from a saved reply still work, because they send nothing.
+
+**Both are checked again right before every AI request:** that the PDF is still the same file, and that these costs can be read. That includes a request sent again, an additional one, and the steps started by themselves (`decide.py`, `read_pages.py`, `name_languages.py`). When one of them changes while a run is sending, no more requests go out: the terminal says `stopped: no more AI requests are sent.` with the reason, what was paid stays on record, and the answers that arrived are used.
+
+`decide.py` and `read_pages.py` aren't given the PDF when they are started by themselves, and the audit records only its name, so they can't compare it. They send only what the audit in the run folder holds.
+
 The cost of a cut-off reply is listed in `record.json` under `earlier_attempts`, and in the cost line of `review.md`.
+
+### Finishing from a saved reply
+
+When a file with the costs of earlier AI requests is damaged, the same command is refused, because the limits can't be checked (see [When a cost can't be read](files.md#when-a-cost-cant-be-read)). A PDF whose AI reply is saved and whole can still be finished, at no cost: put `SAVED_REPLY_ONLY=1` before the same command.
+
+```bash
+SAVED_REPLY_ONLY=1 REVIEW=1 bash run_api.sh ../samples/tagged/teika.pdf teika api-run1
+```
+
+For a PDF of a batch, name its folder too: `RUN_DIR=../runs/batches/<label>/<short name>`.
+
+- **No request is sent, whatever the folder holds.** Page readings and language suggestions that were never answered are left for a reviewer.
+- **It is checked first.** The PDF must be the one the reply was made for, and the reply must be complete: the AI service recorded that it ended by itself. When the reply is missing, empty, cut off or ended early, or some of the PDF's requests were never answered, the command stops and changes nothing. It also stops for a run that is finished or waiting for its review, and with `REPLY`, `PAGES_REPLY`, `LANG_REPLY`, `ESTIMATE`, `AI_RETRY` or `DECIDE`.
+- **The damaged files are kept** under another name before anything is written. If they can't be kept, nothing changes.
+- **What the run was charged stays on record.** The saved reply names its cost too. When it names another amount than the run's record, both files are kept, and the cost counts as one that can't be read.
+- **One PDF at a time,** not in batches.
 
 ## What a run may cost
 

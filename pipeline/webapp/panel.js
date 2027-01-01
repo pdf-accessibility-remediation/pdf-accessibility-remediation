@@ -246,6 +246,7 @@ function jobWords(j) {
   if (j.status === 'queued') return 'Queued' + (j.position ? ' (#' + j.position + ')' : '') + (j.waiting_for ? ': it starts when ' + j.waiting_for + ' ends' : '');   // as home.js
   if (j.status === 'running') {
     if (j.kind === 'ocr') return j.url ? 'Session open' : 'Opening the OCR Text Review page';
+    if (j.kind === 'review' && !j.past_finish && !j.url && j.step) return stepWords(j) + '. This usually takes less than a minute.';   // review/prepared.py
     if (j.kind === 'review' && !j.past_finish) return j.url ? 'Session open' : 'Opening the review page';
     return 'Running' + (j.step ? ': ' + stepWords(j) : '');
   }
@@ -286,7 +287,7 @@ function jobCard(j, above) {                                    // heading: the 
 function details(j) {                                          // U4: codes and file names never in plain view
   const d = j.detail || {}; if (d.exit == null && !d.log) return '';
   return '<details class="pp-details"><summary>Details</summary><ul class="pp-note">' + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
-    (d.log ? '<li>The job\'s full output, for whoever looks after the app: ' + esc(d.log) + '</li>' : '') + '</ul></details>';
+    (d.log ? '<li>The job\'s full output: ' + esc(d.log) + '</li>' : '') + '</ul></details>';
 }
 function jobsBlock(s, noLast, above) {
   // running, waiting, and failed or interrupted ones not followed by a success: cards; every finished one, the last one
@@ -319,6 +320,7 @@ function actions(s) {
   if (s.lock) return '<p>' + esc(s.lock.words) + ' The buttons come back then.</p>' +   // who or what, since when (webapp/jobs.py lock_words)
     (['reopen', 'ocr review'].includes(s.lock.what) ? '<div class="pp-row"><button type="button" id="pp-stop-other" data-act="stop-other">Stop the other review</button></div>' : '');
   if (active.length) return '<p>A job for this run is waiting: ' + esc(active[0].title) + '. One job at a time per run.</p>';
+  if (s.job_held) return refusalCard(s.job_held);                // a job that may still be running: every button below would be refused
   // #203: no Review again or Start over that the server would refuse: the original PDF is in the Trash and needed, or this
   // run can no longer be reviewed (the replay offer above says so); "Continue review" stays, an open session is the person's
   const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed) || s.sessions_lost || s.damaged);   // 75b 4a: records lost or unreadable, said above
@@ -342,7 +344,7 @@ function actions(s) {
 }
 // #203: Bring back sits with the copies it makes; offered when the run's own buttons are (no review page open, no lock, no job, not cleared)
 function bringBlock(s) {
-  if (s.cleared || s.live_review || s.lock || (s.jobs || []).some(j => j.status === 'queued' || j.status === 'running')) return '';
+  if (s.cleared || s.live_review || s.lock || s.job_held || (s.jobs || []).some(j => j.status === 'queued' || j.status === 'running')) return '';
   // #203: nor when the run's remediated PDF is missing or was changed after the run made it (runs.start_bring_back refuses
   // both); a run with no recorded hash (disk_same null, made before 2026-11) keeps it
   if (s.manual && (s.manual.disk_missing || s.manual.disk_same === false)) return '';
@@ -547,7 +549,7 @@ function historyBlock(s) {
       '</td><td>' + esc(r.reviewer || 'not recorded') + '</td><td class="pp-nw">' + esc(r.date || r.started ? fmtDay(r.date || r.started) : 'not recorded') + '</td><td class="pp-nw">' + esc(/^session \d/.test(r.from_label) ? cap(r.from_label) : r.from_label) +
       '</td><td>' + esc(r.changes) + '</td><td>' + esc(r.since_start) + '</td><td>' +
       (r.notes ? '<button type="button" class="pp-link" id="pp-notes-' + esc(r.id) + '" data-act="notes" data-id="' + esc(r.id) + '">Notes</button>' : 'none') + '</td><td>' + (r.current ? 'this page' : r.result ? '<a class="pp-btn" href="' + esc(r.result) + '" aria-label="' + esc('Open the previous result (' + cap(r.label) + ')') + '">Open</a>' : 'none') + (r.pdf_removed ? '<span class="pp-note"> · PDF removed</span>' : '') +
-      '</td><td>' + ((r.status === 'finished' || r.status === 'applied') && !s.live_review && !s.lock && !s.cleared ? '<button type="button" id="pp-from-' + esc(r.id) + '" data-act="review" data-from="' + esc(r.id) + '">' + esc('Review again from ' + cap(r.label)) + '</button>' : '') +
+      '</td><td>' + ((r.status === 'finished' || r.status === 'applied') && !s.live_review && !s.lock && !s.cleared && !s.job_held ? '<button type="button" id="pp-from-' + esc(r.id) + '" data-act="review" data-from="' + esc(r.id) + '">' + esc('Review again from ' + cap(r.label)) + '</button>' : '') +
       '</td></tr>').join('') + '</tbody></table></div>';
   if (s.ai_result) h += '<p class="pp-row"><a class="pp-btn" href="' + esc(s.ai_result) + '">Open the result applied without review</a> <span class="pp-note">(kept with the run)</span></p>';
   return h + '</details>';
@@ -891,6 +893,7 @@ function waitingBlock(s) {
   if (active.length) return active[0].kind === 'apply' ?
     '<p>The reviewed decisions are applied when ' + esc(active[0].waiting_for || 'the runs before it') + ' end' + (active[0].waiting_for ? 's' : '') + '.</p>' + left :
     '<p>A job for this run is waiting: ' + esc(active[0].title) + '.</p>';
+  if (s.job_held) return (w.reviewed ? left + '<p>' + who + '</p>' : '') + refusalCard(s.job_held);   // a job that may still be running: every step below would be refused
   if (!w.reviewed && s.held) return heldBlock(s.held);           // #151: some AI suggestions are missing: no review yet
   if (!w.reviewed) return aiCheckBlock(s) + (s.ai_check ? '<h3>Review</h3>' : '') +      // #203: a hand edit's optional AI draft comes before its review
     '<p>' + (s.no_model ? 'The edited PDF is waiting for your review.' : 'The AI\'s decisions are waiting for your review.') + ' Nothing has been applied yet.</p>' +   // #203
@@ -967,6 +970,12 @@ function pageKind(p) {                                          // #119: Hawaiia
   return !c ? ' Hawaiian' : c >= p.pages ? ' CJK' : ' Hawaiian and CJK';
 }
 const EARLIER_NOTE = 'Figure costs use earlier model results. The actual cost may be higher than the estimate.';   // as batch.js; lib/costhistory.py
+// a dictionary or a catalog, as the free language step found it (lib/costs.py caution_of): a warning before money is spent, never a
+// refusal. Outside the dictionary settings, so it stays whichever of them is chosen
+function cautionLine(e) {
+  return !e || !['dictionary', 'catalog'].includes(e.caution) ? '' : '<p class="pp-warn-t" id="pp-caution">Caution: This PDF looks like a reference book, such as a ' +
+    'dictionary or catalog. These are not supported at the moment, so expect a lot of manual review. If you have several, try one on its own first.</p>';
+}
 function costLines(e) {                                          // #65 (costs in dollars and an expected cost): the figure people read first, then the ceiling
   const x = e.expected;                                          // no key (an estimate made before #65): no line; {none}: "Not Available Yet"
   return (x ? 'Expected Cost: ' + (x.usd != null ? usd(x.usd) : 'Not Available Yet' + noneWhy(x)) + '<br>' : '') +
@@ -980,23 +989,26 @@ function costLines(e) {                                          // #65 (costs i
     (e.reread_note ? '</p><p class="pp-warn-t" id="pp-reread-note">' + esc(e.reread_note) : '');      // #227: text read again in a language its characters speak against
 }
 function costIds(e) {                                            // what "Start remediation" is described by: the cost and every warning costLines wrote (240r point 1)
-  return ['pp-cost', (e.left_out || []).length && 'pp-left-out', e.held_back_words && 'pp-held-back', e.reread_note && 'pp-reread-note'].filter(Boolean).join(' ');
+  return ['pp-cost', (e.left_out || []).length && 'pp-left-out', e.held_back_words && 'pp-held-back', e.reread_note && 'pp-reread-note', cautionLine(e) && 'pp-caution'].filter(Boolean).join(' ');
 }
-const NEXT = { estimate: ['estimate', 'Get a new estimate'], retry: ['retry', 'Try again'], dismiss: ['dismiss', 'Dismiss'], home: null };
-function failureCard(f) {
+const NEXT = { estimate: ['estimate', 'Get a new estimate'], retry: ['retry', 'Try again'], finish: ['retry', 'Finish from the saved reply'], dismiss: ['dismiss', 'Dismiss'], home: null };
+// a card whose steps are refused for now says only what happened: the refusal's own card, beside it, has the steps that work
+const pastFailure = f => f ? failureCard(Object.assign({}, f, { next: [], todo: '' })) : '';
+function refusalCard(c, next) { return failureCard(Object.assign({}, c, { next: next || [] }), 'pp-refused'); }      // lib/damage.py's words
+function failureCard(f, id = 'pp-fail') {
   if (!f) return '';
   const d = f.details || {};
   const nx = (f.next || []).filter(n => NEXT[n]);                // #203: the first way on is the main button
   const btns = nx.map((n, i) => '<button type="button"' + (i === 0 && n !== 'dismiss' ? ' class="pp-primary"' : '') + ' id="pp-next-' + n + '" data-act="' + NEXT[n][0] + '">' + esc(NEXT[n][1]) + '</button>').join('');
-  return '<div class="pp-fail" role="group" aria-labelledby="pp-fail-h"><h4 id="pp-fail-h">' + esc(f.heading || 'Stopped: ' + f.headline) + '</h4>' +
-    (f.meaning ? '<p>' + esc(f.meaning) + '</p>' : '') +
-    '<h4>What You Can Do</h4>' + (f.todo ? '<p>' + esc(f.todo) + '</p>' : '') + (btns ? '<div class="pp-row">' + btns + '</div>' : '') +
-    '<details id="pp-fail-d"><summary>Details</summary><ul class="pp-note">' +
-    (d.step ? '<li>Step: ' + esc(d.step) + '</li>' : '') + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
+  const items = (d.step ? '<li>Step: ' + esc(d.step) + '</li>' : '') + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
     (d.line ? '<li>Message: <code>' + esc(d.line) + '</code></li>' : '') + (d.record ? '<li>Recorded in: ' + esc(d.record) + '</li>' : '') +
     (d.command ? '<li>From the terminal: <code>' + esc(d.command) + '</code></li>' : '') +
     (d.note ? '<li>' + esc(d.note) + '</li>' : '') +
-    (d.log ? '<li>Full log: ' + esc(d.log) + '</li>' : '') + '</ul></details></div>';
+    (d.log ? '<li>Full log: ' + esc(d.log) + '</li>' : '');
+  return '<div class="pp-fail" role="group" aria-labelledby="' + id + '-h"><h4 id="' + id + '-h">' + esc(f.heading || 'Stopped: ' + f.headline) + '</h4>' +
+    (f.meaning ? '<p>' + esc(f.meaning) + '</p>' : '') + (f.todo || btns ? '<h4>Next Steps</h4>' : '') +
+    (f.todo ? '<p>' + esc(f.todo) + '</p>' : '') + (btns ? '<div class="pp-row">' + btns + '</div>' : '') +
+    (items ? '<details id="' + id + '-d"><summary>Details</summary><ul class="pp-note">' + items + '</ul></details>' : '') + '</div>';   // no fold with nothing in it
 }
 function dictEstimateBlock(s) {
   const e = s.estimate || {}, dh = e.dictionary_hint;
@@ -1013,7 +1025,8 @@ function dictEstimateBlock(s) {
     '<p class="pp-note">' + smp.map(x => esc(typeof x === 'string' ? x : x.form)).join(' · ') + '</p></details>' : '';
   return '<fieldset class="pp-dict-est" id="pp-dict-est" data-scope="' + esc(scope) + '" data-lang="' + esc(curLang) + '" data-brk="' + (brk ? '1' : '0') + '">' +
     '<legend>Dictionary Language Rule</legend>' +
-    '<p class="pp-note">This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.</p>' +
+    '<p class="pp-note">' + (e.caution === 'dictionary' ? 'This PDF looks like a dictionary or wordbook.' : 'Some pages are laid out like a dictionary.') +   // the second: the layout is its only sign
+    ' Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.</p>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries"' + (scope === 'entries' ? ' checked' : '') + '> Use dictionary rule for entries and examples</label></div>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords"' + (scope === 'headwords' ? ' checked' : '') + '> Use dictionary rule for headwords only</label></div>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="off"' + (scope === 'off' ? ' checked' : '') + '> Send all word forms to the AI</label></div>' +
@@ -1038,12 +1051,18 @@ function filterNotesBlock(e) {
 function pendingBlock(s) {
   const e = s.estimate;
   let h = s.test ? '<p class="pp-note">Test: saved replies, no AI request.</p>' : '';    // #203: no box inside the panel's box
+  if (s.phase === 'damaged') return h + failureCard(s.failure) +          // webapp/runmeta.py: nothing to start, whatever else the run holds
+    (s.batch ? '<div class="pp-row"><a class="pp-btn" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the batch page</a></div>' : '');
   if (s.phase === 'outside') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This run was started outside the app, so it can\'t be sent or started again from here. To send this book, start a new run of it from the home page.</p>';
   if (s.phase === 'batch') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '".' + (s.failure ? '' : ' Its estimate, "Start remediation" and what to do next are on the batch page.') + '</p>' +
     '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the batch page</a></div>';
   if (s.phase === 'active') return h + '<p>You can leave this page while processing continues in the background.</p>';
+  // a job of the PDF may still be running, or a part of what the PDF has cost can't be read: every step below would be refused, so none is offered
+  if (s.job_held || s.costs_refused) return h + pastFailure(s.failure) +
+    (s.job_held ? refusalCard(s.job_held) : refusalCard(s.costs_refused, s.costs_refused.finish ? ['finish'] : [])) +
+    (s.phase === 'needs-spend' ? '<div class="pp-row"><button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>' : '');
   if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start remediation" again.</p>' +   // #203: the job card says the app restarted
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a new estimate</button>' +
     '<button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>';
@@ -1056,12 +1075,13 @@ function pendingBlock(s) {
   if (s.spend && s.spend.code === 'no_credit') return h + '<p class="pp-warn-t">' + esc(s.spend.why) + '</p>' +   // U8: why, and a way on
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-credit" data-act="credit">Check credit again</button>' +
     '<button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button></div>';
+  if (s.spend && s.spend.code === 'held') return h + '<p class="pp-warn-t">' + esc(s.spend.why) + '</p>';   // the words say what to wait for
   if (!s.spend || !s.spend.ok) return h + '<p class="pp-warn-t">' + esc((s.spend && s.spend.why) || 'This run can\'t be sent yet.') + '</p>' +
-    '<p>' + esc(s.spend && s.spend.code === 'credit' ? 'Whoever looks after the app can add credit; then select "Get a new estimate".' :
+    '<p>' + esc(s.spend && s.spend.code === 'credit' ? 'Credit must be added to the AI service account. Then select "Get a new estimate".' :
       s.spend && ['per_call', 'per_book'].includes(s.spend.code) ? 'When the limit is raised, select "Get a new estimate".' :
       'Select "Get a new estimate" to try again.') + '</p>' +
     '<div class="pp-row"><button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button></div>';
-  return h +
+  return h + cautionLine(e) +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-spend" data-act="spend" aria-describedby="' + costIds(e) + '">Start remediation</button>' +
     // 240: a step over its own limit comes back only with a new estimate
     ((e.left_out || []).some(x => x.why === 'cap') ? '<button type="button" id="pp-reest" data-act="estimate">Get a new estimate</button>' : '') + '</div>' +
@@ -1260,7 +1280,7 @@ function aiLangBlock(a) {
   }
   return h + '<div class="pp-row"><button type="button" class="pp-primary" id="pp-ai-lang" data-act="ocr-lang-estimate">Suggest language with AI</button></div>';
 }
-const PHASE = { language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
+const PHASE = { damaged: 'This Run', language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
 
 // After a redraw: focus back on the element that had it (by id). When that element is gone (a finished job's card goes into
 // "Previous Jobs"), focus goes to the panel's heading rather than being lost; for the Spend's landing (03 §14) that is still
@@ -1273,7 +1293,8 @@ function refocus(keepFocus) {
 
 function render() {
   if (WAITING && st.mode === 'pending') {                        // before the result: the estimate, Spend, the progress
-    const above = PHASE[st.phase] || 'This Run',
+    const refused = (st.job_held || st.costs_refused) && ['estimate', 'new', 'saved-reply', 'needs-spend', 'language'].includes(st.phase);
+    const above = refused ? 'Not Ready to Start' : PHASE[st.phase] || 'This Run',
           h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(above) + '</h3>' + pendingBlock(st) + jobsBlock(st, true, above),
           body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
@@ -1284,7 +1305,7 @@ function render() {
   if (WAITING) {                                                 // no result, no strip: the review, then the first apply
     const working = (st.jobs || []).some(j => (j.status === 'queued' || j.status === 'running') && !person(j));   // "Ready to Review" only once the job has ended
     const above = tc(!st.waiting ? (!running(st) ? 'First result' : (st.jobs || []).some(j => j.status === 'running' && j.kind === 'apply') ? 'Applying the reviewed decisions' : 'In progress') :
-      !st.waiting.reviewed ? (working ? 'In progress' : st.held ? 'AI suggestions missing' : 'Ready to review') :
+      !st.waiting.reviewed ? (working ? 'In progress' : st.job_held && !st.live_review ? 'Not ready to review' : st.held ? 'AI suggestions missing' : 'Ready to review') :
       !(st.live_review && st.live_review.past_finish) && st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions');
     const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(above) + '</h3>' + waitingBlock(st) + jobsBlock(st, false, above), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;

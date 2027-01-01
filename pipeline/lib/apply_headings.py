@@ -29,6 +29,7 @@ from lib import (
     ruleheads,
     rulemisses,
     scripts,
+    spokenwords,
     unhiddenheads,
 )
 from lib.apply_back import _bm_refresh_parents
@@ -1181,18 +1182,7 @@ def other_types(run: ApplyRun) -> list[dict[str, str]]:
 # ------------------------------------------------------------------ what the joined headings say in the finished PDF
 JOINED_HEADINGS = 'joined_headings'  # the log's key
 Marked = tuple[int | None, int | None, int]  # (page, its form's index number (None: the page's own content), MCID)
-NO_SPACE_AFTER = re.compile(r'[-\u00ad\u2010-\u2015/(\[{\u201c\u2018\u00ab\u2039]$')
-NO_SPACE_BEFORE = re.compile(r'[-\u2010-\u2015/,.;:!?)\]}\u2026]')
-CJK_MARKS = re.compile(r'[\u3000-\u303f\uff00-\uffef]')
-
-
-@dataclass
-class _Said:
-    """A piece of a heading's text: one printed character, or a spoken text that is read in place of some."""
-
-    text: str
-    line_starts: bool  # a line that was joined to the heading begins here
-    char: int | None = None  # the place of its first printed character among all those of the heading
+_needs_space = spokenwords.needs_space
 
 
 def _form_number(pdf: pikepdf.Pdf, stream: int | None) -> int | None:
@@ -1256,13 +1246,13 @@ class _FinishedWords:
                     spoken,
                 )
 
-    def _pieces(self, el: pikepdf.Dictionary) -> tuple[list[_Said], list[dict[str, Any]]]:
+    def _pieces(self, el: pikepdf.Dictionary) -> tuple[list[spokenwords.Said], list[dict[str, Any]]]:
         """(the pieces of a heading's text, its printed characters), both in the order they are read. A spoken text stands once for all that it replaces."""
         said, printed, told, line_starts = [], [], set(), False
         for marked, spoken in self._content(self._saved_tag(el), self.run.eff_pg.get(el.objgen)):
             if marked is None:
                 told.add(spoken[0])
-                said.append(_Said(spoken[1], False))
+                said.append(spokenwords.Said(spoken[1], False))
                 continue
             line_starts = line_starts or marked in self.line_starts
             if marked[0] is None:
@@ -1273,10 +1263,10 @@ class _FinishedWords:
                 own = c.get('spoken')
                 by = spoken or (own and (('mark', marked[0], own[0]), own[1]))
                 if by is None:
-                    said.append(_Said(c['text'], line_starts, len(printed) - 1))
+                    said.append(spokenwords.Said(c['text'], line_starts, len(printed) - 1))
                 elif by[0] not in told:
                     told.add(by[0])
-                    said.append(_Said(by[1], line_starts, len(printed) - 1))
+                    said.append(spokenwords.Said(by[1], line_starts, len(printed) - 1))
                 elif spoken and said[-1].char is None and said[-1].text == spoken[1]:
                     # the first character under a tag with a spoken text
                     said[-1].char, said[-1].line_starts = len(printed) - 1, line_starts
@@ -1287,29 +1277,12 @@ class _FinishedWords:
         """(the heading's text, exactly as its tag has it, [[word, next word]] of every two that touch there and are printed on two lines, or in two
         lines that were joined). A gap on one line is no such place: some books have no space characters at all, and every word of theirs is apart so."""
         pieces, printed = self._pieces(el)
-        _printed, breaks = gaptext.breaks(printed, self._chars)
-        apart = [new and not gaptext._same_line(printed[i - 1], printed[i]) for i, new in enumerate(breaks)]
-        text, touch = '', []
-        for piece in pieces:
-            new_word = piece.line_starts or piece.char is not None and apart[piece.char]
-            if text and new_word and _needs_space(text[-1], piece.text[0]):
-                touch.append(len(text))
-            text += piece.text
+        text = ''.join(piece.text for piece in pieces)
+        touch = [place.at for place in spokenwords.touching(pieces, printed, self._chars)]
         ends = [0, *touch, len(text)]
         return text.strip(), [
             [text[ends[i - 1] : at].split()[-1], text[at : ends[i + 1]].split()[0]] for i, at in enumerate(touch, 1)
         ]
-
-
-def _needs_space(before: str, after: str) -> bool:
-    """Whether two characters, the end of one word and the start of the next, touch where a space belongs. Chinese and Japanese are written without."""
-    return not (
-        before.isspace()
-        or after.isspace()
-        or NO_SPACE_AFTER.match(before)
-        or NO_SPACE_BEFORE.match(after)
-        or any(rx.match(c) for rx in (scripts.HAN, scripts.KANA, CJK_MARKS) for c in (before, after))
-    )
 
 
 def log_joined_headings(run: ApplyRun) -> None:

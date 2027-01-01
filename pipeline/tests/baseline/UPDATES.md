@@ -223,3 +223,11 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-30 · teika, fishers, moralfoods, ilokano, globalasias, migrant · Python 3.13 · workorder_v21.md: Show final heading text, cleared spoken text, and validation-dropped count in reports (review.md only: the same saved answers, no new request, no record field changed)
 
 - 2026-12-30 · moralfoods, ilokano · Python 3.13 · workorder_v21.md: Escape control characters and clarify spacing notice in joined-heading reports (review.md only: the same saved answers, no new request, no record field changed)
+
+- 2026-12-30 · fishers, teika, moralfoods, globalasias, northkorea, migrant, ko-essay, romanization-ocr · Python 3.13 · workorder_v21.md: joined headings get the missing space where two of their printed lines meet (fishers, teika, moralfoods, globalasias), findings about the tag tree name their pages (fishers), and decisions that were not used are named in plain words with their page (all but moralfoods); saved replies unchanged
+
+- 2026-12-30 · ko-essay · Python 3.13 · workorder_v21.md: a text that was not hidden names the page it is on, not the page its tag starts on
+
+- 2026-12-30 · fishers, moralfoods, teika, globalasias, hawaii3, northkorea, migrant, ilokano, romanization-ocr, ko-essay · Python 3.13 · workorder_v21.md: a link that a tag beside the document also held has one tag now (fishers), joined headings get their spaces beside a tab mark of the publisher too (moralfoods, all 17), a refused rule quotes the text and is one finding with its line left visible (ko-essay), and the reports use plainer words and count places and findings apart (all but fishers and moralfoods); saved replies unchanged
+
+- 2026-12-30 · fishers, hawaii3, globalasias, northkorea, moralfoods, migrant, ilokano, romanization-ocr, ko-hanja-scan · Python 3.13 · workorder_v21.md: The report counts cleared tag-tree index entries by page and says why an empty tag was kept, leaves invisible control characters out of the heading table, and words intake's notes without settings or examples from another book. No PDF changed

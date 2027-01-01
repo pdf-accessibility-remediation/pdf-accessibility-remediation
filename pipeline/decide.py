@@ -160,7 +160,7 @@ if sys.argv[1:] == ['--check-key']:
             sys.exit(f'could not reach OpenRouter: {e}')
     sys.exit('could not check the key')
 sys.path.insert(0, HERE)
-from lib import costs, costhistory  # the dollar limits, each kind's max tokens, the expected cost (#65)
+from lib import costs, costhistory, costread, savedreply  # the limits, each kind's max tokens, the expected cost (#65)
 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir')
@@ -275,12 +275,23 @@ if costs.shown_from_env(os.environ):
 
 
 def save(name, obj):
-    with open(os.path.join(args.run_dir, name), 'w', encoding='utf-8') as f:
-        f.write(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1))
+    """Whole or not at all: the other PDFs of the batch read run.json meanwhile."""
+    text = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1)
+    resumepass.write_atomic(os.path.join(args.run_dir, name), text)
 
 
 sys.path.insert(0, HERE)
-from lib import captionlevels, figpasses, firstrequest, headcover, morepasses, aisend, resumepass, requestbudget
+from lib import (
+    captionlevels,
+    figpasses,
+    firstrequest,
+    headcover,
+    morepasses,
+    aisend,
+    resumepass,
+    requestbudget,
+    sendcheck,
+)
 
 # A saved reply whose run made figure requests (issue #63) comes with their answers and the split they were written for
 # (<reply>.passes.json, named in its meta): a replay uses that split as recorded and never cuts it again; without the file
@@ -418,7 +429,7 @@ def encode(path, side, quality):
 
 for pf in digest.get('page_figures') or []:
     pf['obj'] = f'page {pf["page"]}'  # sent like figures, after them
-reused, kept = None, {}
+reused, kept, own_prev = None, {}, None
 if args.response_file:  # a saved reply: no call, so model and temperature are the original run's
     try:
         reused = json.load(open(args.response_file, encoding='utf-8')).get('model')
@@ -458,17 +469,17 @@ if args.response_file:  # a saved reply: no call, so model and temperature are t
     # run, unlike a reply from anywhere else. Decided here and stored (run.own_reply), so moving or copying the folder can't change
     # it. Its path alone isn't enough: a replay of another run's reply also writes response.json here, so the run.json it replaces
     # must itself be this folder's paid call.
-    own_prev = None
     try:
         if own_file:
             _pr = json.load(open(prev, encoding='utf-8'))
-            _paid = (_pr.get('usage') or {}).get('cost_usd') or _pr.get('charge_not_known')
+            _paid = costread.was_paid(_pr)  # an amount that can't be read is no $0
             if _paid and (not _pr.get('response_from') or _pr.get('own_reply')):
                 own_prev = _pr
     except (OSError, ValueError):
         pass
     if own_prev:
         run['own_reply'] = True
+        savedreply.keep_both(args.run_dir)  # when the reply names another cost than run.json
         if own_prev.get('charge_not_known'):  # an answer that did not say what it cost
             run['charge_not_known'] = own_prev['charge_not_known']
         if own_prev.get('first_request'):  # sent twice: the record says so after the reply is read again too
@@ -680,19 +691,15 @@ def note_places() -> None:
 
 note_words()
 # What previous attempts in this folder spent, and whether one was cut off (attempts.json, logged by run_api.sh before this runs).
-# A saved reply makes no call, so none of this applies to it and its record stays as it was.
+# A saved reply makes no call, so none of this applies to it and its record stays as it was. Costs that can't be read end it here, before run.json
+# is written over.
 spent_before, prior_cut, cuts, cut_off_here = 0, None, 0, False
+costread.for_step(args.run_dir, saved=bool(args.response_file) and not args.dry_run)
 if not args.response_file:
-    _att = os.path.join(args.run_dir, 'attempts.json')
-    _attempts = json.load(open(_att, encoding='utf-8')) if os.path.exists(_att) else []
+    _attempts = costread.working(args.run_dir)['earlier_attempts'] or []
     # a request whose charge is not known (in flight when the run stopped, or timed out) counts at its worst case;
-    # page readings already paid for in this folder (#49) count too
-    spent_before = requestbudget.rounded_up(
-        sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in _attempts)
-        + costs.pages_paid(args.run_dir)
-        + costs.language_paid(args.run_dir)
-        + costs.ocr_lang_paid(args.run_dir)
-    )  # #211: the AI's language check
+    # page readings already paid for in this folder (#49) and the AI's language check (#211) count too
+    spent_before = costs.before_work_order(args.run_dir)
     cut_off_here = any(a.get('finish_reason') == 'length' for a in _attempts)
     _cuts = [
         a['max_tokens']
@@ -1624,16 +1631,9 @@ else:
     ):  # it would pay again for what no estimate has shown
         save('run.json', run)
         sys.exit(resumepass.stop_words(n_send, total, True))
+    sendcheck.arm(sendcheck.step(args.run_dir, args.audit_dir), now=bool(n_send))  # every request below asks it first
     body = first_body
-    req = urllib.request.Request(
-        'https://openrouter.ai/api/v1/chat/completions',
-        data=json.dumps(body).encode(),
-        headers={
-            'Authorization': f'Bearer {key}',
-            'Content-Type': 'application/json',
-            'X-Title': 'UH PDF remediation prototype',
-        },
-    )
+    req = aisend.chat_request(key, body)
 
     def openrouter_error(code, message, usage=None):
         """Stop with OpenRouter's own message; record it in run.json so the batch summary can show it."""
@@ -1681,6 +1681,11 @@ elif not args.response_file:
     room_ = requestbudget.room_to_send_again(spent_before, worst, total, most_usd)
     sent_ = firstrequest.send(req, wait_for(body), args.run_dir, run, worst, room_)
     got, other_usd, other_words = sent_.kept, sent_.other_usd, sent_.other_words
+    if (
+        got.kind == firstrequest.HELD
+    ):  # it never went out, so it reserves nothing; what the first try may have cost is in attempts.json
+        save('run.json', run)
+        sys.exit(f'the AI request was {got.why}.{other_words}')
     if got.kind == firstrequest.REFUSED:
         err = got.error_text
         save('run.json', run)
@@ -1713,7 +1718,7 @@ if 'choices' not in resp:  # OpenRouter can send an error (e.g. 429) inside a no
     openrouter_error(er.get('code', '?'), er.get('message') or 'no choices in the response', resp.get('usage'))
 reply = figpasses.text_of(resp['choices'][0])
 save('reply.txt', reply)
-run['usage'] = firstrequest.usage_of(resp.get('usage') or {})
+run['usage'] = savedreply.usage_of(own_prev, resp.get('usage'))  # own_prev: the charge on record stays
 if back:
     run['usage'] = {'cost_usd': 0}  # run.usage counts what this start pays; the stopped run's cost is in attempts.json
 run['finish_reason'] = resp['choices'][0].get('finish_reason')
@@ -1996,16 +2001,7 @@ def call_of(x: dict) -> dict | None:
 
 def send_fn(body: dict) -> dict:
     """One request to OpenRouter -> {resp, seconds}, or why there is none (code and message, or timeout)."""
-    rq = urllib.request.Request(
-        'https://openrouter.ai/api/v1/chat/completions',
-        data=json.dumps(body).encode(),
-        headers={
-            'Authorization': f'Bearer {key}',
-            'Content-Type': 'application/json',
-            'X-Title': 'UH PDF remediation prototype',
-        },
-    )
-    return firstrequest.later(rq, wait_for(body))
+    return firstrequest.later(aisend.chat_request(key, body), wait_for(body))
 
 
 def entry(r: dict) -> dict:

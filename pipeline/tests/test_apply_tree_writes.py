@@ -209,6 +209,7 @@ OWN_READERS = {
     'tablereview.py': {'build'},
     'tablespan.py': {'_kids', '_dress', '_take_out', 'build'},
     'tagdiff.py': {'_kids'},
+    'verifypages.py': {'link_page'},
 }
 
 

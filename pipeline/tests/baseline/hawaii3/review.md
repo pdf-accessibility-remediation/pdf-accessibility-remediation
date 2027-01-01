@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 30, 2026, at 4:47 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 30, 2026, at 7:55 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.237 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 47.3s · reuse saved reply 1.8s · apply 21.6s · verify 35.4s · total 106.8s
+Time: intake 0.7s · audit 75.5s · reuse saved reply 1.6s · apply 25.7s · verify 48.0s · total 151.5s
 
 ## Overview
 
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 198 bookmarks |
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the pipeline | **CHECK** | 24 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 23 places deferred in 16 findings, and 1 for PDF/UA only (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -384,10 +384,10 @@ The description (what a screen reader announces) was set to the book's own sente
 
 ### 4. Tag-tree Index Entries Cleared (6)
 
-Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
+Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed. No action is required.
 
-- ParentTree, PDF 11 (printed x): MCID 48 (Link), MCID 49 (Link), MCID 50 (Link)
-- ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 2 (Link), key 3 (Link), key 6 (Link)
+- PDF 11 (printed x): 3 entries
+- 3 entries tied to no page: for links and other annotations, for reused graphics, or used by nothing
 
 ### 5. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -505,7 +505,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | language: a language name written as /Lang replaced by its code | 401 |
 | back matter: bibliography entry tagged BibEntry | 109 |
 | tag text: the publisher's NUL character at its end removed | 76 |
-| tag tree index: entries pointing outside the tree cleared (ParentTree) | 6 |
+| tag tree index: entries pointing outside the tree cleared | 6 |
 
 Line-end hyphens (checklist 3.3): 4 of 20 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 16 are left as printed (10 keep their hyphen; 6 can't be told by the word list or the book).
 

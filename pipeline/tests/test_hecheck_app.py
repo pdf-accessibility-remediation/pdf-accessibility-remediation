@@ -4,7 +4,7 @@ record's wording. No model, no network: every estimate and saved check here is s
     python -m pytest tests/test_hecheck_app.py -q
 """
 
-import os, sys, json
+import os, sys, json, hashlib
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -16,6 +16,12 @@ from test_webapp_panel import post  # noqa: E402
 
 MODEL, _ = SP.current_model_and_prompt()
 PROMPT = SP.current_check_prompt()
+EDITED = b'%PDF-1.4 edited'
+EDITED_SHA = hashlib.sha256(EDITED).hexdigest()
+APPROVED = [
+    f'--pdf-sha256={EDITED_SHA}',
+    '--plan=f1',
+]  # what a paid check carries (estimate_file()'s fingerprint is f1)
 
 
 def waiting_copy(t, name='bk', label='he1'):
@@ -23,8 +29,17 @@ def waiting_copy(t, name='bk', label='he1'):
     R = t / 'runs' / name / label
     (R / '_handedit').mkdir(parents=True, exist_ok=True)
     (R / 'workorder.ai.json').write_text('{}')
+    (R / '_handedit' / 'edited.pdf').write_bytes(EDITED)
     (R / '_handedit' / 'hand_edit.json').write_text(
-        json.dumps({'schema': 'hand_edit/1', 'to': 'review', 'by': 'Pat', 'figures_changed': [{'page': 1, 'alt': 'x'}]})
+        json.dumps(
+            {
+                'schema': 'hand_edit/1',
+                'to': 'review',
+                'by': 'Pat',
+                'edited': {'file': 'edited.pdf', 'sha256': EDITED_SHA},
+                'figures_changed': [{'page': 1, 'alt': 'x'}],
+            }
+        )
     )
     return R
 
@@ -187,7 +202,7 @@ def test_authorize_binds_the_job_to_the_estimate_shown(setup):
     estimate_file(R)
     fp = costs.estimate(str(R), 'handedit_check', costs.limits_of(s))['fingerprint']
     a = SP.authorize(s, 'handedit_check', 'bk/he1', str(R), fp)
-    assert a['argv'][1:] == ['handedit_check.py', str(R), '--model', MODEL] and a['argv'][0] == sys.executable
+    assert a['argv'] == [sys.executable, 'handedit_check.py', str(R), *APPROVED, '--model', MODEL]
     assert (
         a['env_set'] == {'AUTO': '1', 'MAX_USD': '0.04', 'BOOK_MAX_USD': '0.04'}
         and a['extra']['fingerprint'] == fp
@@ -500,8 +515,9 @@ def test_the_request_spend_job_is_bound_to_the_estimate_and_its_requests(setup):
     fp = ask_fp(s, R)
     a = SP.authorize(s, 'handedit_ask', 'bk/he1', str(R), fp, ASKS)
     af = str(R / hecheck.ASKS_FILE)
+    asked = ['--asks', af, f'--asks-sha256={hashlib.sha256(open(af, "rb").read()).hexdigest()}']
     assert (
-        a['argv'] == [sys.executable, 'handedit_check.py', str(R), '--asks', af, '--model', MODEL]
+        a['argv'] == [sys.executable, 'handedit_check.py', str(R), *APPROVED, *asked, '--model', MODEL]
         and a['env_set']['AUTO'] == '1'
         and 'AI requests' in a['extra']['what']
     )

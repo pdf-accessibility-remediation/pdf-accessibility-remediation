@@ -1,17 +1,24 @@
-"""verifypages.py: what verify.py reads on every page of the original and the result, page by page (#227: the time per book).
+"""verifypages.py: what verify.py reads on every page of the original and the result, page by page (#227: the time per book), and the pages
+that its findings about the tag tree are on.
 
     same_look(a, b)            opened: page -> does it look the same in both files
     characters(a, b, log)      opened: page -> Read, all that verify.py needs from the characters of that page in both files
+    link_page(link, …)         the page a link tag is on
+    form_marks(doc, pages)     the numbered text of the reused drawings that number it themselves, and of the pages
+    untied(pdf, live, …)       the annotations that no tag holds, or whose index entry names another tag
+    tree_places(pages, …)      the pages of each kind of finding, as verify.py records them beside its counts
 
-Both are for lib/pagework.each, which spreads the pages over several processes: a page's result depends on that page and the
-arguments only. verify.py puts the pages' results together, in page order."""
+The first two are for lib/pagework.each, which spreads the pages over several processes: a page's result depends on that page and the
+arguments only. verify.py puts the pages' results together, in page order. The others tell verify.py where
+its one walk of the tag tree has found something: they open no file."""
 
 import collections, contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 from lib import (
     plumb_fix,  # noqa: F401  before pdfplumber reads a page
     bands,
+    contentops,
     equations,
     lineendfont,
     ocrfix,
@@ -21,9 +28,10 @@ from lib import (
     plpages,
     readorder,
     structrows,
+    tagfix,
     wordgaps,
 )
-import pdfplumber, pypdfium2 as pdfium
+import pdfplumber, pikepdf, pypdfium2 as pdfium
 from PIL import ImageChops
 
 
@@ -553,3 +561,177 @@ def characters(a, b, log):
         yield one
     for d in engine:
         d.close()
+
+
+# ------------------------------------------------------------------ the pages of what the tag tree's check finds
+PAGES_LISTED = 50  # different pages of one kind of finding; the rest are counted
+Number = tuple[int, int]  # an object of the PDF
+Run = tuple[int, int]  # a page, and a number of its marked content
+
+
+# A form XObject with its own /StructParents numbers its marked content itself (OCRmyPDF's text layer once tagged by
+# OpenDataLoader is one). pdfplumber reports those MCIDs as if they were the page's, so verify.py counts them against
+# the MCRs that point into the form (/Stm) instead. Files without such forms are not affected (no extra pass).
+def form_marks(doc: pikepdf.Pdf, pages: list[pikepdf.Page]) -> tuple[set[tuple[Number, int, int]], set[Run]]:
+    """(form_mc, page_mc_seen): the MCIDs inside forms that carry their own /StructParents, as (form objgen, page, MCID),
+    and the page's own MCIDs, as (page, MCID); both empty when doc has no such form (no extra pass). Read for the result,
+    and for the input when the result has marked text no tag owns (#223, review 02 L5)."""
+    marks: tuple[set, set] = (set(), set())
+    if any(
+        isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Form' and '/StructParents' in o for o in doc.objects
+    ):
+        for number, page in enumerate(pages, 1):
+            _read_marks(page, page.obj.get('/Resources'), number, None, 0, marks)
+    return marks
+
+
+def _read_marks(
+    owner: Any, resources: Any, page: int, form: Any, depth: int, marks: tuple[set[tuple[Number, int, int]], set[Run]]
+) -> None:
+    form_mc, page_mc_seen = marks
+    own_resources = owner.get('/Resources') if isinstance(owner, pikepdf.Stream) else resources
+    try:
+        ops = pikepdf.parse_content_stream(owner, contentops.MC_FILTER)  # BDC and Do only (#220, Decision 7a)
+    except Exception:
+        return
+    for operands, op in ops:
+        op = str(op)
+        mcid = tagfix.bdc_mcid(operands, own_resources) if op == 'BDC' else None  # a named property list too
+        if mcid is not None and form is not None:
+            form_mc.add((form.objgen, page, mcid))
+        elif mcid is not None:
+            page_mc_seen.add((page, mcid))
+        elif op == 'Do' and depth < 4 and resources is not None:
+            drawn = (resources.get('/XObject') or {}).get(operands[0])
+            if drawn is not None and drawn.get('/Subtype') == '/Form':
+                inside = drawn if '/StructParents' in drawn else form
+                _read_marks(drawn, drawn.get('/Resources', resources), page, inside, depth + 1, marks)
+
+
+def in_forms_only(marked: set[Run], form_mc: set[tuple[Number, int, int]], page_mc_seen: set[Run]) -> set[Run]:
+    """The page MCIDs pdfplumber reported, without those that are a form's own numbers (and not also the page's)."""
+    if not form_mc:
+        return marked
+    in_forms = {(page, mcid) for _, page, mcid in form_mc}
+    return {run for run in marked if run in page_mc_seen or run not in in_forms}
+
+
+def _named_page(node: pikepdf.Object, page_index: dict[Number, int]) -> int | None:
+    page = node.get('/Pg')
+    return page_index.get(page.objgen) if isinstance(page, pikepdf.Object) else None
+
+
+def _evidence(node: pikepdf.Object, page_index: dict[Number, int], live: dict[Number, int]) -> int | None:
+    """The page that this tag, or this reference to content, says it is on. A reference to an annotation: where that annotation stands."""
+    if str(node.get('/Type')) == '/OBJR':
+        area = node.get('/Obj')
+        if isinstance(area, pikepdf.Object) and area.is_indirect and area.objgen in live:
+            return live[area.objgen]
+    return _named_page(node, page_index)
+
+
+def link_page(
+    link: pikepdf.Object,
+    inherited: int | None,
+    page_index: dict[Number, int],
+    live: dict[Number, int],
+    no_page: set[Number],
+) -> int | None:
+    """The page of a link tag: the one it names, else the first that something inside it names or stands on, in tree order, else the one that the
+    tags around it name (inherited). page_index: a page's number by its object; live: an annotation's page by its object. no_page collects the
+    tags that were searched in vain, so that a tag is searched once, however many links stand inside each other."""
+    seen: set[Number] = set()
+    waiting = [link]
+    while waiting:
+        node = waiting.pop()
+        if node.is_indirect:
+            if node.objgen in seen or node.objgen in no_page:
+                continue  # a tag that stands in two places, or a damaged tree that leads back
+            seen.add(node.objgen)
+        page = _evidence(node, page_index, live)
+        if page is not None:
+            return page
+        kids = node.get('/K')
+        kids = list(kids) if isinstance(kids, pikepdf.Array) else [kids]
+        waiting += [kid for kid in reversed(kids) if isinstance(kid, pikepdf.Dictionary)]  # a number names no page
+    no_page |= seen
+    return inherited
+
+
+def names_no_annotation(reference: pikepdf.Object, live: dict[Number, int]) -> bool:
+    """Whether a tag's reference (/OBJR) is to an annotation that no page lists, or to nothing that the file still has. A reference to something
+    else, such as a picture or a form's drawing, is a use of its own. The same rule as lib/apply_links.py _is_stale(), which takes such references
+    out. live: an annotation's page by its object."""
+    area = reference.get('/Obj')
+    if area is None:
+        return True
+    if not isinstance(area, pikepdf.Dictionary) or not area.is_indirect or area.objgen in live:
+        return False
+    kind = area.get('/Type')
+    return '/Subtype' in area if kind is None else str(kind) == '/Annot'
+
+
+def untied(
+    pdf: pikepdf.Pdf, live: dict[Number, int], held_by: dict[Number, Number], index: dict[int, Any]
+) -> list[tuple[int, bool]]:
+    """(its page, is it a link) of each annotation that no tag holds, or whose entry in the index of the tags is missing or names another tag than
+    the one that holds it. held_by: the tag that holds an annotation; index: the ParentTree."""
+    found = []
+    for number, page in live.items():
+        area = pdf.get_object(number)
+        entry = index.get(int(area.get('/StructParent', -1)))
+        if number not in held_by or entry is None or entry.objgen != held_by[number]:
+            found.append((page, str(area.get('/Subtype')) == '/Link'))
+    return found
+
+
+def places(key: str, findings: Iterable[Iterable[int | None]], pages: int) -> dict[str, Any]:
+    """The places of one kind of finding, for the record: `<key>_pages`, the first PAGES_LISTED different pages in order, `<key>_pages_more`, how
+    many more there are, and `<key>_unlocated`, how many findings have no page that is known. findings: the pages of each one, since what
+    a reused drawing holds is on every page that draws it. pages: how many the PDF has."""
+    on: set[int] = set()
+    unlocated = 0
+    for finding in findings:
+        known = {p for p in finding if isinstance(p, int) and not isinstance(p, bool) and 1 <= p <= pages}
+        on |= known
+        unlocated += not known
+    more = len(on) - PAGES_LISTED
+    return {
+        f'{key}_pages': sorted(on)[:PAGES_LISTED],
+        **({f'{key}_pages_more': more} if more > 0 else {}),
+        **({f'{key}_unlocated': unlocated} if unlocated else {}),
+    }
+
+
+def _runs_in_forms(runs: set[tuple[Number, int]], drawn: Iterable[tuple[Number, int, int]]) -> list[set[int]]:
+    """The pages that draw each of these runs. A run of a reused drawing has the drawing's object and its number there."""
+    on: dict[tuple[Number, int], set[int]] = {run: set() for run in runs}
+    for form, page, mcid in drawn:
+        if (form, mcid) in on:
+            on[form, mcid].add(page)
+    return list(on.values())
+
+
+def tree_places(
+    pages: int,
+    found: dict[str, list[int | None]],
+    untied_: list[tuple[int, bool]],
+    no_tag: tuple[set[Run], set[tuple[Number, int]], Iterable[tuple[Number, int, int]]],
+) -> dict[str, Any]:
+    """Where verify.py's findings about the tag tree are, for its `tree`. found: a page for each finding, by the name of its count. no_tag: the
+    runs of the pages that no tag names, those of reused drawings, (form, number), and every run of such drawings, (form, page, number). The
+    three kinds that every record has a list for come first; the others are written only when there are some."""
+    page_runs, form_runs, drawn = no_tag
+    out = {
+        **places('nested_Link_in_Link', [[p] for p in found.get('nested_Link_in_Link', [])], pages),
+        **places('annotations_unresolved', [[p] for p, _link in untied_], pages),
+        **places(
+            'content_mcids_not_in_tree', [*([p] for p, _m in page_runs), *_runs_in_forms(form_runs, drawn)], pages
+        ),
+    }
+    if other_kinds := sum(not link for _page, link in untied_):
+        out['annotations_unresolved_nonlink'] = other_kinds
+    for key, at in found.items():
+        if at and f'{key}_pages' not in out:
+            out.update(places(key, [[p] for p in at], pages))
+    return out

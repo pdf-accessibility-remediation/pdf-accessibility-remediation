@@ -31,7 +31,7 @@ import sys, os, json, argparse, datetime, base64, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lib import ocrlang as OL, costs, aisend, requestbudget, settings
+from lib import ocrlang as OL, costread, costs, aisend, requestbudget, sendcheck, settings
 from lib import pdfium_fix  # noqa: F401  #227: PDFium's pages close in the thread that used them
 
 
@@ -271,10 +271,13 @@ def main(argv=None):
     ap.add_argument('--model', default=None)
     ap.add_argument('--yes', action='store_true')
     ap.add_argument('--plan', default=None)
+    ap.add_argument('--pdf-sha256', default=None)
     ap.add_argument('--max-usd', type=float, default=None)
     ap.add_argument('--book-max-usd', type=float, default=None)
     args = ap.parse_args(argv)
-    R, pdf = os.path.abspath(args.run_dir), os.path.abspath(args.pdf)
+    R, pdf = costread.for_step(os.path.abspath(args.run_dir)), os.path.abspath(args.pdf)
+    if args.pdf_sha256 and (why := sendcheck.other_pdf(pdf, args.pdf_sha256)):
+        sys.exit(f'refused before any AI request: {why}')
     dry = args.dry_run or bool(settings.get('ESTIMATE'))
     max_usd = args.max_usd if args.max_usd is not None else num('OCR_LANG_MAX_USD', OL.DEFAULT_MAX_USD)
     book_max = (
@@ -377,6 +380,8 @@ def main(argv=None):
         if not ok.strip().lower().startswith('y'):
             print('not sent')
             return 0
+    changed = lambda: sendcheck.other_pdf(pdf, p['pdf_sha256'])
+    sendcheck.arm(sendcheck.Gate(R, changed, (pdf,)))  # the request and its second try ask it first
     limits = {
         'check': (max_usd, 0.0),
         'per-PDF': (book_max, spent),

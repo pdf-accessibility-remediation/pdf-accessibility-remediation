@@ -16,7 +16,7 @@ The light or dark look is not one of those settings: it changes how pages look a
 small file (config.theme_path; review/theme.py reads it) and no line in the log, where each switch would push a changed
 spending limit further down. "Reset to defaults" leaves it as it is (Patrick, 2026-12-22).
 
-The OpenRouter key is never read here: the credit shown is the last "Check Again" (webapp/spend.py credit_now), and
+The OpenRouter key is never read here: the credit shown is the last "Check Again" (webapp/spend.py credit_saved), and
 "Check Again" is the existing POST /api/credit, which answers with dollars and a reason only.
 """
 
@@ -152,7 +152,7 @@ def log_path(s):
 def read_log(s):
     try:
         d = json.load(open(log_path(s), encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return []
     return [e for e in d if isinstance(e, dict)] if isinstance(d, list) else []
 
@@ -261,7 +261,7 @@ def _field(s, key, m):
 
 
 def _credit(s):
-    c = SP.credit_now(s)
+    c = SP.credit_saved(s)
     if c.get('usd') is not None:
         note = costs.credit_note(SP.credit_read(s)).get('credit_note')
         line = f'Credit: {"Up to " if note else ""}${c["usd"]:,.2f}{f" ({note})" if note else ""}, checked {D.when(c.get("at"))}.'

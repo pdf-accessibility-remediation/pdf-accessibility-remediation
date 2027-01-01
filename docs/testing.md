@@ -29,6 +29,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_one_item_lists.py`: the one-item list rule on lists that hold tags of their own (links, lists, tables, figures), through `audit.py` and `apply.py`: the tags it leaves, each reason to leave a list alone, the language that moves to the pieces, and that the audit hides exactly the lists the executor handles.
 - `test_dropcaps.py` (#227): a paragraph's large first letter in a tag of its own, through `apply.py`, `verify.py` and `report.py`: the letters that move, the look-alikes and the tags that keep one where it is, the tag tree and its index after the move, the unchanged page, and the row that lists the pages.
 - `test_docs_rules.py` (#202): the rules below that a script can check: the pipeline diagram the same in the README and Overview, every page with a parent and listed on its group or parent page, no checklist step numbers, and every link between docs pages landing on a page and a heading.
+- `test_report_locations.py`: every row of To-Do, Deferred and the Overview that asks a person for something says on which page, or names a place that can be found. The few rows about the whole book are listed in the test, each with its reason.
+- `test_pipesrc_loads.py`: every test that takes single functions out of a file with `pipesrc.load()` also takes the names that they read.
 - `test_code_size.py`: no file and no function of the pipeline is longer than its limit, apart from the older ones it names (see [Size limits](#size-limits)).
 - `test_langtag.py`: language tags that are tidied (`en_US` → `en-US`), and values that are not tags (`english`).
 - `test_workorder_check.py`: one test for each reason the work-order checks drop an item:

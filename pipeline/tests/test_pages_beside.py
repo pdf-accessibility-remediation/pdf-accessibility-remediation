@@ -399,7 +399,8 @@ def test_no_button_enlarges_and_every_picture_on_a_card_opens(tmp_path, monkeypa
         and 'whole_page/' not in text
         and 'the whole page: ' not in text
     )
-    assert all('documentation' in l or 'review copy' in l for l in text.splitlines() if 'target="_blank"' in l)
+    own_tab = ('documentation', 'review copy', '/result/review.html')  # the last: the notes about the finished PDF
+    assert all(any(what in l for what in own_tab) for l in text.splitlines() if 'target="_blank"' in l)
 
 
 def test_the_two_columns_become_one_on_a_narrow_window():

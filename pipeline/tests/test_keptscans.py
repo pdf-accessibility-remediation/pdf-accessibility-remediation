@@ -665,8 +665,8 @@ def test_review_md_lists_quoted_alts_and_rejections_as_text(tmp_path):
         r'^### \d+\. Decisions Not Applied \(2\)$', md, re.M
     )
     assert (
-        '- **/S 308 0**: not in the structure tree' in md
-        and '- **ocr_words (id: 98, reads: kalo)**: too different' in md
+        '- **Change of tag type**: the tag is no longer in the document.' in md
+        and '- **Reading of a misread word: "kalo"**: too different.' in md
     )
     assert '{"op"' not in md and '{"where"' not in md
     assert '"For a Person to Check"' in md and '"For a person to check"' not in md

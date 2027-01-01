@@ -275,7 +275,7 @@ def plain_form(b, ops):
 
 
 def only_the_tag_has(b, o):
-    """The empty tag holds the one reference to o, which is on no page: the link step takes it away, and nothing reaches o."""
+    """The empty tag holds the one reference to o, which is on no page. The link step takes away one to an annotation, and nothing reaches o then."""
     b.doc.K[-1].K = A([D(Type=N.OBJR, Obj=b.pdf.make_indirect(o), Pg=b.pdf.pages[0].obj)])
 
 
@@ -284,11 +284,6 @@ ENTRIES = {
     'an annotation on no page that only the tag had': (
         lambda b: only_the_tag_has(b, note_on(b, StructParent=50)),
         (50, None),
-        None,
-    ),
-    'a form that only the tag had': (
-        lambda b: only_the_tag_has(b, b.pdf.make_stream(b'/P <</MCID 7>> BDC EMC', Subtype=N.Form, StructParents=50)),
-        (50, 7),
         None,
     ),
     'content no page draws': (lambda b: None, (0, 7), None),
@@ -400,6 +395,22 @@ def test_an_index_entry_keeps_an_empty_tag_only_when_something_uses_it(tmp_path,
             et['index_entries'] == [{'key': key, 'mcid': m, 'page': 1, 'tag': 'P'}]
             and not log['index_cleanup']['parenttree']
         )
+
+
+def test_a_tag_that_refers_to_a_drawing_is_not_an_empty_one(tmp_path, monkeypatch):
+    """The link step leaves such a reference, on a page or not (test_link_holders.py), so the tag and its index entry stay as published."""
+    b = Book([{'content': text_ops([0])}, {'content': text_ops([0])}])
+    for i in (0, 1):
+        b.index(i, 0, b.el('P', i + 1, [0]))
+    b.el('P', 1, [])
+    only_the_tag_has(b, b.pdf.make_stream(b'/P <</MCID 7>> BDC EMC', Subtype=N.Form, StructParents=50))
+    log, out = apply(tmp_path, indexed(b, str(tmp_path / 'src.pdf'), 2, (50, 7)), [], monkeypatch)
+    et = log['empty_tags']
+    assert not log['failed'] and not et['kept'] and not et['removed'] and not et['index_entries']
+    assert entry(out, 50, 7) is not None
+    with pikepdf.open(out) as p:
+        tag = [el for el in p.Root.StructTreeRoot.K[0].K if el.S == N.P][-1]
+        assert tag.K[0].Type == N.OBJR and tag.K[0].Obj.StructParents == 50
 
 
 def test_only_the_entry_in_use_is_named_as_the_reason(tmp_path, monkeypatch):

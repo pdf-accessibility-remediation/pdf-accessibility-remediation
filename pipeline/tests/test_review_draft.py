@@ -109,7 +109,7 @@ def test_a_draft_that_cannot_be_built_leaves_no_file(R, tmp_path):
     junk = tmp_path / 'junk.pdf'
     junk.write_bytes(b'not a PDF')  # the executor stops
     sha = hashlib.sha256(b'not a PDF').hexdigest()
-    with pytest.raises(ValueError, match='could not be built'):
+    with pytest.raises(ValueError, match="The draft couldn't be built"):
         core.draft_pdf(str(R), str(junk), dict(ai, source={'sha256': sha}), dict(ai, source={'sha256': sha}), str(out))
     assert not out.exists() and not os.path.exists(str(out) + '.log.json')
 

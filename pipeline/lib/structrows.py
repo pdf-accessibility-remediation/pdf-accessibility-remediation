@@ -46,7 +46,7 @@ text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py re
 
 import re, collections
 from typing import Any
-from lib import gaptext, bands, labeljoin
+from lib import gaptext, bands, labeljoin, notapplied, topics
 from lib.workorder_check import pages_named
 
 REPEAT = 4
@@ -1253,6 +1253,11 @@ def page_notes(found, deferrals, labels=None, log=None):
             f'The pipeline has since tagged {n:,} {SECTIONS[kind][1][n != 1]} on {_pdfs(ps)}, built from the printed lines.'
             for kind, n, ps in xs
         ]
+    for i, d in enumerate(
+        deferrals or []
+    ):  # a rule that hides text, which the item names and the pipeline could not carry out
+        if isinstance(d, dict) and (left := notapplied.rule_note(f'{d.get("what")}. {d.get("why") or ""}', log, _pdfs)):
+            also[i].append(left)
     for i, xs in also.items():
         said[i] = ' '.join(([said[i]] if i in said else []) + xs)
     states = (found or {}).get('page_state') or {}
@@ -1417,7 +1422,7 @@ def rows(
         )
     for n, Ls in sorted(by_any.items()):  # 140r L1: counted once, in words true for the case
         ps = sorted({L['page'] for L in Ls})
-        lbl = rules[n - 1].get('label') or 'text rule'
+        lbl = topics.staff_label(rules[n - 1].get('label')) or 'text rule'
         out.append(
             {
                 'what': PREFIXES[3] + f'rule {n} ("{lbl}") on {first_pages(ps, cite)}',

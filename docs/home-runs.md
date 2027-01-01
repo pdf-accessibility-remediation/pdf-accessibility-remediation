@@ -19,6 +19,10 @@ Under the drop zone are the PDFs added this way, each with its pages and size, *
 
 **When a file fails,** it is named after the PDFs that were added ('Added 2 PDFs. Not added: "notes.txt" isn't a PDF.'), with its reason ('"x.pdf": This PDF is already in the list as "…"'). A PDF added but locked with a password, protected or unreadable says so. The PDFs that were added are still shown first.
 
+**One upload at a time.** Files chosen or dropped while an upload is under way are not added, and the page says how many, so they can be added again afterward.
+
+**When the app doesn't confirm a file,** the upload ends there. The page names that file and asks you to look for it on the home page before you add it again, because it may have been added. It also says how many files were not uploaded.
+
 - **The same content already listed** (an added PDF, by sha256) is refused, naming where it is.
 - **Never replaced:** a second PDF with the same file name becomes `name-2.pdf`.
 - **A PDF locked with a password** is listed as locked, with no **New run**.
@@ -49,6 +53,7 @@ The upload list holds only PDFs not used yet.
 4. **The estimate card** says "Expected Cost: $0.31", then "Max Estimated Cost: $0.67 · Credit: $22.68", and **Start remediation**. Nothing else is there unless something won't be sent: an optional AI step left out for its cost (see [below](#when-an-optional-ai-step-is-left-out)), or word forms held back. When figure costs are based on the earlier model's results, a line under the cost says so and that the actual cost may be higher. Expected Cost is what to read first; it can also read "Not Available Yet" (see [What a run may cost](options.md#what-a-run-may-cost)).
    - A PDF with more than 100 images needs several AI requests (see [Files](files.md)). The second line then gives the whole PDF's maximum, every request together, and names the parts beyond the first request: "Max Estimated Cost: $3.13 for 6 AI requests, including $1.20 for the extra alt-text requests · Credit: …". Page readings (Hawaiian or CJK pages: "$0.40 for 12 CJK pages to be read by the AI") and the language tags join the same list ("…, including $0.34 for the extra alt-text requests and $1.63 for the language tags"). So do the [additional requests](digest.md#additional-requests) of a long book ("$2.90 for 5 additional requests about the rest of the book").
    - For a detected dictionary or catalog, the estimate card also summarizes suspected OCR misreads (regular books hide that note). The word forms excluded before the AI request have no note on the run page since #220: they are listed in `review.md` and the run's records, and "Add a word form" on the review page says when a form it finds is one of them.
+   - When the free language step finds that the PDF looks like a dictionary or a catalog, a caution stands above **Start remediation**: the PDF looks like a reference book, such as a dictionary or catalog. These are not supported at the moment, so they need a lot of manual review, and with several of them it is better to try one on its own first. It blocks nothing and changes no cost or limit. A page layout like a dictionary's is not enough for it: the title, the headings or the word labels must point to one too. A dictionary keeps it when its dictionary settings are turned off.
 5. **Start remediation** is the only button that leads to a paid request. It is shown only when the estimate fits the limits and the credit. A screen reader reads both cost lines, and every warning under them, with the button. See [What "Start remediation" checks](#what-start-remediation-checks).
 6. **Progress:** the run page shows each step and the step running now. The run always stops after the AI request: every run the app starts stops for review (the terminal's `REVIEW=1` stays optional). The page announces "The AI's decisions are ready for your review" and shows **Open the review page**.
    - Focus moves to that button only when it is still where the page put it after **Start remediation**, and no key or click has happened since. Otherwise the page only announces it. This is the one exception to "focus stays where it is" ([Where focus goes](app-run-page.md#where-focus-goes)).
@@ -170,9 +175,10 @@ The request is then sent, bound to the estimate shown: it can't spend more than 
 
 ### Try again, Get a new estimate, Continue
 
-- **Try again** is decided from the run folder. When a complete AI reply is saved, the run goes on with it, free. Otherwise the app gets a new estimate first, and a new request needs **Start remediation** again. A free rerun that would reach a new request stops before it, and the page says to get a new estimate.
+- **Try again** is decided from the run folder. When a complete AI reply is saved, the run goes on with it, free. Language suggestions and page readings that didn't finish are not sent then: the review page's card shows **Ask the AI again** with their cost. Otherwise the app gets a new estimate first, and a new request needs **Start remediation** again. A free rerun that would reach a new request stops before it, and the page says to get a new estimate.
 - **When a run stopped during its figure requests,** "Try again" asks for a new estimate first: what it spent is logged and counted toward the PDF's limit.
 - **Continue** appears when the estimate found a saved reply: "No AI request is needed".
+- **Finish from the saved reply** appears when a cost record of the PDF or its batch is damaged and the AI's reply is saved. It is free and sends nothing. The heading then says "Not Ready to Start", because nothing else can be started from that run (see [When a cost can't be read](files.md#when-a-cost-cant-be-read)).
 - **Get a new estimate** appears when the estimate is stale (the app restarted before the paid request started; the card is then headed "Waiting for a New Estimate"), when the run can't be sent under the limits or the credit, and beside "Start remediation" when a step is left out for its own limit (see [above](#when-an-optional-ai-step-is-left-out)).
 - **New run from the saved reply** appears on a finished run that can no longer be reviewed, because the pipeline changed since. It makes a new run of the PDF from its saved reply, free, on today's code, stopping for review. It is refused for a cleared PDF.
 - **A run made from the terminal** (an estimate-only folder, for example) is listed and opens, but its page offers no "Start remediation", Get a new estimate or Try again: its settings are not known to the app. It says to start a new run of the PDF from the home page.
@@ -180,7 +186,7 @@ The request is then sent, bound to the estimate shown: it can't spend more than 
 
 ## When a run stops
 
-The card says "Stopped:" with the reason in plain words, or the step and the reason ("Stopped at the AI request: the saved reply doesn't fit this PDF"), one sentence on what it means, and **What You Can Do** with the buttons that apply. A closed **Details** is for whoever looks after the app: the step, the exit code, the tool's own error line, the record that holds it, and where the full log is. Tool text and commands appear only there. [Troubleshooting](troubleshooting.md#runs-started-from-the-app) lists every case.
+The card says "Stopped:" with the reason in plain words, or the step and the reason ("Stopped at the AI request: the saved reply doesn't fit this PDF"), one sentence on what it means, and **Next Steps** with the buttons that apply. A closed **Details** is for whoever looks after the app: the step, the exit code, the tool's own error line, the record that holds it, and where the full log is. Tool text and commands appear only there. [Troubleshooting](troubleshooting.md#runs-started-from-the-app) lists every case.
 
 ## For developers
 
@@ -188,7 +194,7 @@ The card says "Stopped:" with the reason in plain words, or the step and the rea
 
 - **Get the estimate:** `ESTIMATE=1 ASK_LANG=1 bash run_api.sh <book> <name> <run name>`: intake, the audit and `decide.py --dry-run`.
 - **A batch's estimates:** one per PDF, `ESTIMATE=1 ASK_LANG=1 RUN_DIR=runs/batches/<label>/<name> bash run_api.sh …`, exactly batch_api.sh's own estimate step. Before them, the app writes the list of PDFs `runs/.app/batches/<label>.books.txt` (one `<short name> <absolute path>` per line, the path its own copy; names unique in the batch; a path with "#" or "|" is refused) and the batch's record `runs/.app/batches/<label>.json`.
-- **A batch's Start remediation:** `AUTO=1 REVIEW=1 JOBS=… BATCH_MAX_USD=<total, rounded up> MAX_USD=<largest book's call> MODEL=… bash batch_api.sh <label> <book list>`. Get new estimates for the Unfinished PDFs adds `RETRY=1`.
+- **A batch's Start remediation:** `AUTO=1 REVIEW=1 JOBS=… BATCH_MAX_USD=<total, rounded up> MAX_USD=<largest book's call> MODEL=… bash batch_api.sh <label> <book list>`. When the batch has run before, the start adds `RETRY=1`, so only the unfinished PDFs are sent.
 - **After a batch PDF's apply:** `SUMMARY_ONLY=1 bash batch_api.sh <label>` writes the summary again.
 - **Try again with a saved reply:** no `AUTO`, with `REVIEW=1`.
 

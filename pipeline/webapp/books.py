@@ -17,7 +17,8 @@ back to the file name, and a password-locked PDF is listed as locked. A protecte
 its settings restrict how it may be used) is listed as protected, and a draft PDF from the review page as a draft (#227); none of them can start a run (cant_start).
 """
 
-import os, re, json, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
+import os, re, json, errno, fcntl, shutil, hashlib, secrets, unicodedata, datetime, contextlib, threading
+from lib import plainerrors
 
 PDF_HEAD = b'%PDF-'
 NAME_MAX_BYTES = 200
@@ -34,10 +35,13 @@ class Refused(Exception):
 
 
 def _load(p):
+    """A cache file's object; {} when it is missing, can't be read or holds anything else: what it kept is worked out again."""
     try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+        with open(p, encoding='utf-8') as f:
+            d = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return d if isinstance(d, dict) else {}
 
 
 def _save(p, d):
@@ -57,12 +61,23 @@ def sha_file(p):
 
 
 # ------------------------------------------------------------------ hashes (shared with runs.find_original)
+def _hashed(entry):
+    """Whether a sha256-cache.json entry is one: [size, mtime_ns, sha256]. Anything else is worked out from the file again."""
+    return (
+        isinstance(entry, list)
+        and len(entry) == 3
+        and all(type(n) is int for n in entry[:2])
+        and isinstance(entry[2], str)
+        and bool(re.fullmatch('[0-9a-f]{64}', entry[2]))
+    )
+
+
 def hashes(s, paths, stop=None):
     """{path: sha256} for the given files, through runs/.app/sha256-cache.json ({path: [size, mtime_ns, sha256]}). stop(path,
     sha) → True ends the walk early (find_original stops at its match). Files that cannot be read are left out."""
     cache_p = os.path.join(s['jobs'], 'sha256-cache.json')
     with _lock:
-        cache = _load(cache_p) or {}
+        cache = _load(cache_p)
     out, dirty = {}, False
     for p in paths:
         try:
@@ -71,7 +86,7 @@ def hashes(s, paths, stop=None):
             continue
         key = [st.st_size, st.st_mtime_ns]
         c = cache.get(p)
-        if not c or c[:2] != key:
+        if not _hashed(c) or c[:2] != key:
             try:
                 c = key + [sha_file(p)]
             except OSError:
@@ -83,7 +98,7 @@ def hashes(s, paths, stop=None):
             break
     if dirty:
         with _lock:
-            cur = _load(cache_p) or {}
+            cur = _load(cache_p)
             cur.update({p: cache[p] for p in out})
             _save(cache_p, cur)
     return out
@@ -227,18 +242,21 @@ def cant_start(b):
 def meta(s, sha, path, nm=None):
     """A PDF's cached {title, pages, …}, read once per sha256 into books-cache.json. nm: the request's names snapshot
     (webapp/names.py): the cache is read through it, and an entry written here is written into it too (review 02 M1), so
-    a row drawn later in the same request sees it."""
+    a row drawn later in the same request sees it. An entry that isn't one (runmeta.book_details()) is read from the PDF again."""
+    from . import runmeta as RM
+
     cp = os.path.join(s['jobs'], 'books-cache.json')
     if nm is not None:
         c = nm.cache()
     else:
         with _lock:
-            c = _load(cp) or {}
-    if sha in c and 'draft' in c[sha]:
-        return c[sha]  # an entry from before #227 doesn't say protected or draft: read again
+            c = _load(cp)
+    known = RM.book_details(c.get(sha))
+    if known:
+        return known
     m = read_meta(path)
     with _lock:
-        cur = _load(cp) or {}
+        cur = _load(cp)
         cur[sha] = m
         _save(cp, cur)
     if nm is not None:
@@ -247,15 +265,17 @@ def meta(s, sha, path, nm=None):
 
 
 def cached_pages(s, sha, nm=None):
-    """A book's page count as read at upload (the books cache), or None; never opens the PDF."""
-    if not sha:
+    """A book's page count as read at upload (the books cache), a whole number above 0, or None; never opens the PDF. For showing only."""
+    from . import runmeta as RM
+
+    if not sha or not isinstance(sha, str):
         return None
     if nm is not None:
         c = nm.cache()
     else:
         with _lock:
-            c = _load(os.path.join(s['jobs'], 'books-cache.json')) or {}
-    return (c.get(sha) or {}).get('pages')
+            c = _load(os.path.join(s['jobs'], 'books-cache.json'))
+    return RM.pages(RM.part(c, sha).get('pages'))
 
 
 # ------------------------------------------------------------------ the list
@@ -390,7 +410,7 @@ def receive(s, rfile, length, raw_name):
             m = read_meta(final)
             with _lock:
                 cp = os.path.join(s['jobs'], 'books-cache.json')
-                cur = _load(cp) or {}
+                cur = _load(cp)
                 cur[sha] = m
                 _save(cp, cur)
             side = {
@@ -418,10 +438,11 @@ def receive(s, rfile, length, raw_name):
 
 # ------------------------------------------------------------------ a run's own PDF (R17, Patrick 2026-11-07)
 def _seed(s, old, new):
-    """A file renamed keeps its size and mtime: its cached sha256 moves with it (no second read of a large PDF)."""
+    """A file renamed keeps its size and mtime: its cached sha256 moves with it (no second read of a large PDF). Never an error: the file has moved
+    already, and without this it is only read again."""
     cache_p = os.path.join(s['jobs'], 'sha256-cache.json')
-    with _lock:
-        cur = _load(cache_p) or {}
+    with _lock, contextlib.suppress(OSError):
+        cur = _load(cache_p)
         if old in cur:
             cur[new] = cur[old]
             _save(cache_p, cur)
@@ -442,12 +463,13 @@ def move_into(s, b, R):
     try:
         os.makedirs(d, exist_ok=True)
         if os.path.exists(dst):
-            raise FileExistsError(dst)
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), dst)
         os.rename(src, dst)
     except OSError as e:
+        plainerrors.note("a PDF couldn't be moved into its run's folder", e)
         raise Refused(
             409,
-            f"The PDF couldn't be moved into the run's folder ({type(e).__name__}), so nothing was started and nothing was moved.",
+            f"The PDF couldn't be moved into the run's folder{plainerrors.because(e)}. Nothing was started or moved. {plainerrors.again(e)}",
         )
     _seed(s, src, dst)
     n = note_of(src)
@@ -488,25 +510,30 @@ def copy_into(s, src, sha, R):
 def take_back(s, p):
     """A PDF that was never run back into the upload list (a saved batch's "Remove from batch", or its Move to Trash): its
     own name, numbered when the name is taken ("name-2.pdf", as an upload is), never replacing a file. Returns the path."""
+    with _uploads_lock(s['uploads']):
+        return take_back_locked(s, p)
+
+
+def take_back_locked(s, p):
+    """take_back() for a caller that holds the uploads lock already."""
     U = s['uploads']
     name = os.path.basename(p)
     stem = name[:-4]
     n = 1
-    with _uploads_lock(U):
-        while True:
-            final = os.path.join(U, name if n == 1 else f'{stem}-{n}.pdf')
-            try:
-                os.link(p, final)
-                break
-            except FileExistsError:
-                n += 1
-        os.remove(p)
-        note = p[:-4] + '.json'
-        if os.path.isfile(note) and not os.path.exists(final[:-4] + '.json'):
-            try:
-                os.rename(note, final[:-4] + '.json')
-            except OSError:
-                pass
+    while True:
+        final = os.path.join(U, name if n == 1 else f'{stem}-{n}.pdf')
+        try:
+            os.link(p, final)
+            break
+        except FileExistsError:
+            n += 1
+    os.remove(p)
+    note = p[:-4] + '.json'
+    if os.path.isfile(note) and not os.path.exists(final[:-4] + '.json'):
+        try:
+            os.rename(note, final[:-4] + '.json')
+        except OSError:
+            pass
     _seed(s, p, final)
     return final
 

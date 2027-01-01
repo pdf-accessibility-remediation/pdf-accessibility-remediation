@@ -3120,7 +3120,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             continue
         one, many, act = plainwhy.dropped(w_)
         names_ = [
-            str((d.get('item') or {}).get('label'))
+            topics.staff_label(d['item']['label']) or str(d['item']['label'])
             for d in ds
             if isinstance(d.get('item'), dict) and d['item'].get('label')
         ]
@@ -3140,7 +3140,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 'rank': 3,
                 'kind': 'executor',
                 'text': (one if len(ds) == 1 else many.format(n=len(ds)))
-                + (': ' + '; '.join(f'"{x}"' for x in names_) if names_ else ''),
+                + (': ' + '; '.join(f'"{x}"' for x in dict.fromkeys(names_)) if names_ else ''),
                 'pages': sorted({p for d in ds for p in plainwhy.item_pages(d)}),
                 'where': where(None),
                 'count': len(ds),
@@ -3154,9 +3154,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     for x in issues:
         if x['kind'] != 'ai':
             x['text'] = plainwhy.tidy(x['text'])
-    issues, joined = samerows.join(issues, lambda ps: pages_text(ps, labels))
+    issues, joined = samerows.join(issues, lambda ps: pages_text(ps, labels), ap)
     for x in issues:
-        if n_ := plainwhy.advised(x, ocr_review_needed(intake)):
+        if n_ := plainwhy.advised(x, ocr_review_needed(intake), han_ran):
             x['note'] = n_
     issues.sort(
         key=lambda x: (x['rank'], x.pop('lead', 9))

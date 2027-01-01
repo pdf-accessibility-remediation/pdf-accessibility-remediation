@@ -348,7 +348,8 @@ def mapped(s):
     return s
 
 
-owner, objr_owner, stale, types, nested_links, seq = {}, {}, 0, collections.Counter(), 0, []
+owner, objr_owner, types, seq = {}, {}, collections.Counter(), []
+_at, _no_page = collections.defaultdict(list), set()  # each finding's page, by its count's name; for VP.link_page
 owner_stm = {}  # (form objgen, MCID) → tag, for MCRs that point into a form XObject
 run_seq = {}  # #166: every run the tree names, (page, stream, MCID), in tree order →
 #   its block (readorder.block) and whether it stands in a table (#227)
@@ -380,109 +381,57 @@ while stack:
             )  # #166: form runs too
         continue
     if t == '/OBJR':
-        if n.Obj.objgen in live:
+        if getattr(n.get('/Obj'), 'objgen', None) in live:
             objr_owner[n.Obj.objgen] = par.objgen
-        else:
-            stale += 1
+        elif VP.names_no_annotation(n, live):
+            _at['stale_OBJRs'].append(pidx.get(n.Pg.objgen) if '/Pg' in n else pg)
         continue
     s = mapped(str(n.get('/S')).lstrip('/'))
     types[s] += 1
     if re.fullmatch(r'H[1-6]', s):
         seq.append((int(s[1]), pidx.get(n.Pg.objgen) if '/Pg' in n else pg))
     if s == 'Link' and in_link:
-        nested_links += 1
+        _at['nested_Link_in_Link'].append(VP.link_page(n, pg, pidx, live, _no_page))
     pg = pidx[n.Pg.objgen] if '/Pg' in n else pg
     k = n.get('/K')
     blk = (readorder.block(blk[0], s, n.objgen), blk[1] or s == 'Table')
     for kid in reversed(list(k) if isinstance(k, pikepdf.Array) else ([k] if k is not None else [])):
         stack.append((kid, n, pg, in_link or s == 'Link', blk))
-mism = missing = 0
 for (pg, m), og in owner.items():
     arr = PT.get(int(pages[pg - 1].obj.get('/StructParents', -1)))
     got = arr[m] if arr is not None and m < len(arr) else None
     if got is None:
-        missing += 1
+        _at['parenttree_missing'].append(pg)
     elif got.objgen != og:
-        mism += 1
+        _at['parenttree_mismatched'].append(pg)
 content_mcids = _CM  # collected in the single pass above
-
-
-# A form XObject with its own /StructParents numbers its marked content itself (OCRmyPDF's text layer once tagged by
-# OpenDataLoader is one). pdfplumber reports those MCIDs as if they were the page's, so they are counted here against
-# the MCRs that point into the form (/Stm) instead. Files without such forms are not affected (no extra pass).
-def _form_marks(doc, pages_):
-    """(form_mc, page_mc_seen): the MCIDs inside forms that carry their own /StructParents, as (form objgen, page, MCID),
-    and the page's own MCIDs, as (page, MCID); both empty when doc has no such form (no extra pass). Read for the result,
-    and for the input when the result has marked text no tag owns (#223, review 02 L5)."""
-    form_mc = set()
-    page_mc_seen = set()
-    if not any(
-        isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Form' and '/StructParents' in o for o in doc.objects
-    ):
-        return form_mc, page_mc_seen
-
-    def _mc(owner_, res, pno, form, depth):
-        owner_res = owner_.get('/Resources') if isinstance(owner_, pikepdf.Stream) else res
-        try:
-            ops = pikepdf.parse_content_stream(owner_, CO.MC_FILTER)  # BDC and Do only (#220, Decision 7a)
-        except Exception:
-            return
-        for a, o in ops:
-            o = str(o)
-            mm = tagfix.bdc_mcid(a, owner_res) if o == 'BDC' else None  # a named property list too (review 04 H1)
-            if mm is not None:
-                (form_mc.add((form.objgen, pno, mm)) if form is not None else page_mc_seen.add((pno, mm)))
-            elif o == 'Do' and depth < 4 and res is not None:
-                x = (res.get('/XObject') or {}).get(a[0])
-                if x is not None and x.get('/Subtype') == '/Form':
-                    _mc(x, x.get('/Resources', res), pno, x if '/StructParents' in x else form, depth + 1)
-
-    for i_, p_ in enumerate(pages_, 1):
-        _mc(p_, p_.obj.get('/Resources'), i_, None, 0)
-    return form_mc, page_mc_seen
-
-
-def _in_forms_only(cm, form_mc, page_mc_seen):
-    """The page MCIDs pdfplumber reported, without those that are a form's own numbers (and not also the page's)."""
-    if not form_mc:
-        return cm
-    in_forms = {(pn, m) for _, pn, m in form_mc}  # built once: inside the comprehension it was rebuilt for every MCID
-    return {x for x in cm if x in page_mc_seen or x not in in_forms}
-
-
-form_mc, page_mc_seen = _form_marks(pdf, pages)
-content_mcids = _in_forms_only(content_mcids, form_mc, page_mc_seen)
+form_mc, page_mc_seen = VP.form_marks(pdf, pages)
+content_mcids = VP.in_forms_only(content_mcids, form_mc, page_mc_seen)
 for fo, pn, m in form_mc:
     arr = PT.get(int(pdf.get_object(fo).StructParents))
     og = owner_stm.get((fo, m))
     got = arr[m] if arr is not None and m < len(arr) else None
     if og is not None and got is None:
-        missing += 1
+        _at['parenttree_missing'].append(pn)
     elif og is not None and got.objgen != og:
-        mism += 1
+        _at['parenttree_mismatched'].append(pn)
 _ORPH = content_mcids - set(owner)  # #223 L5: marked text no tag owns, page runs by (page, MCID), form runs apart
 _ORPH_F = {(fo, m) for fo, _, m in form_mc} - set(owner_stm)
-unowned = len(_ORPH) + len(_ORPH_F)
-annot_bad = [
-    (live[og], og)
-    for og in live
-    if og not in objr_owner
-    or (PT.get(int(pdf.get_object(og).get('/StructParent', -1))) is None)
-    or PT[int(pdf.get_object(og).StructParent)].objgen != objr_owner[og]
-]
-no_contents = sum(1 for og in live if '/Contents' not in pdf.get_object(og))
+annot_bad = VP.untied(pdf, live, objr_owner, PT)
+_at['annotations_without_Contents'] = [p for og, p in live.items() if '/Contents' not in pdf.get_object(og)]
 out['tree'] = {
     'root_children': dict(collections.Counter(root_kids)),
     'types': dict(types.most_common()),
     'mcids_in_tree': len(owner),
-    'content_mcids_not_in_tree': unowned,
-    'parenttree_missing': missing,
-    'parenttree_mismatched': mism,
-    'stale_OBJRs': stale,
+    'content_mcids_not_in_tree': len(_ORPH) + len(_ORPH_F),
+    'parenttree_missing': len(_at['parenttree_missing']),
+    'parenttree_mismatched': len(_at['parenttree_mismatched']),
+    'stale_OBJRs': len(_at['stale_OBJRs']),
     'annotations_unresolved': len(annot_bad),
-    'annotations_without_Contents': no_contents,
-    'nested_Link_in_Link': nested_links,
+    'annotations_without_Contents': len(_at['annotations_without_Contents']),
+    'nested_Link_in_Link': len(_at['nested_Link_in_Link']),
 }
+out['tree'].update(VP.tree_places(len(pages), _at, annot_bad, (_ORPH, _ORPH_F, form_mc)))
 if _inline:
     out['tree']['tags_stored_inline'] = _inline
 out['tree'].update(
@@ -2116,8 +2065,8 @@ def _untagged_vs_input():
             stack_ += [
                 (x, pg_) for x in (list(k_) if isinstance(k_, pikepdf.Array) else ([k_] if k_ is not None else []))
             ]
-        fm_in, seen_in = _form_marks(src, list(src.pages))
-        orph = _ORPH - (_in_forms_only(_CMA, fm_in, seen_in) - own_in)
+        fm_in, seen_in = VP.form_marks(src, list(src.pages))
+        orph = _ORPH - (VP.in_forms_only(_CMA, fm_in, seen_in) - own_in)
         orph_f = max(0, len(_ORPH_F) - len({(fo, m) for fo, _, m in fm_in} - own_in_f))
     print(
         f'verify: the input read for what the run left untagged ({len(P)} pages): {time.time() - t0:.2f}s',

@@ -22,9 +22,9 @@ Test mode (test_reply_dir / test_batch_from from --config): REPLY= (or FROM=) in
 allowed, a missing saved reply is refused, never sent instead.
 """
 
-import os, re, sys, json, time, datetime
+import os, re, sys, json, time, datetime, contextlib
 from lib import applysource, costs, requestbudget
-from . import config, jobs, books as BK
+from . import allornone as AON, config, jobs, books as BK, runmeta as RM, sharedmoney as SM
 
 
 class Refused(Exception):
@@ -178,67 +178,134 @@ def check_estimate(s, R, fingerprint, test, limits):
 
 
 # ------------------------------------------------------------------ "Check credit again" (U8, Patrick 2026-11-07)
-CREDIT_FRESH = 600  # a credit read counts for 10 minutes
 CREDIT_WHY = {
     None: 'The credit couldn\'t be checked when the estimate was made. Select "Check credit again".',
-    'no_key': 'The app has no OpenRouter key, so the credit can\'t be checked. Whoever looks after the app can add it, then select "Check credit again".',
+    'no_key': 'The app has no OpenRouter key, so the credit can\'t be checked. A key must be added outside the app. Then select "Check credit again".',
     'refused': "OpenRouter refused the app's key, so the credit can't be checked (the key may have been revoked or replaced). "
-    'Whoever looks after the app can check the key, then select "Check credit again".',
+    'The key must be checked at OpenRouter. Then select "Check credit again".',
     'unreachable': 'OpenRouter couldn\'t be reached. Check this computer\'s connection, then select "Check credit again".',
     'no_limit': "The app's key is billed to an AI provider's own account and has no spending limit, so OpenRouter can't say how much is left. "
-    'Whoever looks after the app can set a limit for the key at OpenRouter, then select "Check credit again".',
+    'A limit must be set for the key at OpenRouter. Then select "Check credit again".',
     'error': 'OpenRouter didn\'t give the credit. Select "Check credit again" in a moment.',
 }
 
 
 def _credit_p(s):
-    return os.path.join(s['jobs'], 'credit.json')
+    return os.path.join(s['jobs'], SM.CREDIT_FILE)
 
 
-def credit_now(s):
-    """The last credit read by "Check credit again": {usd, why, at}, or {} (none, or older than CREDIT_FRESH)."""
-    try:
-        d = json.load(open(_credit_p(s), encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    try:
-        age = time.time() - float(d.get('t') or 0)
-    except (TypeError, ValueError):
-        return {}
-    return d if 0 <= age <= CREDIT_FRESH else {}
+def credit_saved(s):
+    """The last credit read by "Check credit again": {usd, why, at}, or {} (none, or older than sharedmoney.CREDIT_FRESH)."""
+    return SM.saved_credit(s['jobs'])
 
 
 def credit_read(s):
     """A fresh read's dollars for the checks, or None (the estimates' own credit is used as before)."""
-    d = credit_now(s)
+    d = credit_saved(s)
     v = d.get('usd')
     return (costs.KeyLimit if d.get('key_limit') else float)(v) if isinstance(v, (int, float)) else None
 
 
 def check_credit(s):
-    """ "Check credit again": read the credit now (no book content is sent, nothing is paid), keep it for CREDIT_FRESH."""
+    """ "Check credit again": read the credit now (no book content is sent, nothing is paid), keep it for CREDIT_FRESH, with what the running jobs
+    had been charged by then (sent) and which had just ended (over), so that no charge counts twice or not at all."""
     from . import credit as CR
 
+    J = s['jobs']
+    with jobs.locked(J):
+        al, t = jobs.all_jobs(J), time.time()
+        over = SM.just_over(al, t, lambda j: jobs.group_alive(J, j))
+    sent = SM.sent_so_far(al)
     usd, why = CR.check()  # stored as it is, test mode too (21-L1): a failed read is no
     #   credit (test mode lets that through), never $0.00
     d = {
         'usd': round(usd, 4) if usd is not None else None,
         'why': why,
         'at': datetime.datetime.now().isoformat(timespec='seconds'),
-        't': time.time(),
+        't': t,
         **({'key_limit': True} if isinstance(usd, costs.KeyLimit) else {}),
+        **({'sent': sent} if sent else {}),
+        **({'over': over} if over else {}),
     }
-    os.makedirs(s['jobs'], exist_ok=True)
-    tmp = _credit_p(s) + '.tmp'
-    json.dump(d, open(tmp, 'w', encoding='utf-8'))
-    os.replace(tmp, _credit_p(s))
+    with contextlib.suppress(OSError):  # a full disk: the figure of the last time stays, whole
+        os.makedirs(s['jobs'], exist_ok=True)
+        AON.write_json(_credit_p(s), d)
     return d
 
 
 def credit_words(s):
     """Why the credit isn't known, in plain words, for the run and batch pages."""
-    d = credit_now(s)
+    d = credit_saved(s)
     return CREDIT_WHY.get(d.get('why'), CREDIT_WHY['error']) if d else CREDIT_WHY[None]
+
+
+def credit_unread(why):
+    """The refusal of a click whose credit read failed (why: its reason). The same words, but the way on is the button that was selected, which
+    reads the credit again: "Check credit again" isn't on these pages."""
+    words = CREDIT_WHY.get(why or 'error', CREDIT_WHY['error'])
+    return 'Nothing was started. ' + words.replace('"Check credit again"', 'the button again')
+
+
+# ------------------------------------------------------------------ beside the other paid jobs (webapp/sharedmoney.py)
+def _read_at(*paths):
+    """When an estimate was made, so also when it read the credit: the oldest of its files; 0 when that can't be told."""
+    try:
+        return min((os.path.getmtime(p) for p in paths), default=0.0)
+    except OSError:
+        return 0.0
+
+
+def _credit_figure(s, usd=None, t=0.0):
+    """The credit to compare with: a fresh "Check credit again", else the estimate's own (usd, read at t)."""
+    d, fresh = credit_saved(s), credit_read(s)
+    return SM.read_figure({**d, 'usd': fresh}) if fresh is not None else SM.figure(usd, t)
+
+
+def beside_others(s, job, a, usd=None, t=0.0):
+    """The approval `a` ({argv, env_set, extra}) with what jobs.create() checks again under its lock, or Refused: the job has to fit its batch's
+    limit and the credit together with what the other waiting and running jobs may still spend. When the figure for the credit was read before one
+    of them was charged, or is too low, the credit is read again first (free). When that fails, the last figure still counts, with every running job at
+    its maximum; but once a job has ended since that figure, nothing tells what is left, so nothing is started."""
+    if a['extra']['test']:
+        return a
+    J, L = s['jobs'], costs.limits_of(s)
+    al, credit = jobs.all_jobs(J), _credit_figure(s, usd, t)
+    over = jobs.beside_others(J, job, al, L, credit)
+    # a job of $0 goes on from saved replies: no credit is needed
+    if SM.approved(job) and ((credit and SM.stale(al, credit)) or (over and over.credit)):
+        for _ in range(2):  # when a job ended during the read, the figure may lack its charge: both are read once more
+            read = check_credit(s)
+            again, al = SM.read_figure(read), jobs.all_jobs(J)
+            if not again and SM.ended_since(al, credit):
+                raise Refused(credit_unread(read.get('why')))
+            credit = again or credit
+            over = jobs.beside_others(J, job, al, L, credit)
+            if not (again and over and over.credit and SM.ended_since(al, credit)):
+                break
+    if over:
+        raise Refused(over.words)
+    a['extra']['money'] = {'limits': L, 'credit': credit}
+    return a
+
+
+def blocked(s, kind, R, est, check=False):
+    """A single run's estimate's `blocked` for the page, or {code: 'held', words} when only the other waiting and running jobs are in the way."""
+    if est['blocked'] or s.get('test_reply_dir'):
+        return est['blocked']
+    run = os.path.relpath(os.path.realpath(R), os.path.realpath(s['runs']))
+    return held_by_others(s, SM.asked(kind, run, R, est['ceiling_usd'], check), est['credit_usd'])
+
+
+def batch_held(s, label, B, total):
+    """blocked() for a batch that fits its limit and the credit on its own."""
+    return held_by_others(s, SM.asked('batch', f'batches/{label}', B, total['ceiling_usd']), total['credit_usd'])
+
+
+def held_by_others(s, job, usd=None):
+    over = jobs.beside_others(
+        s['jobs'], job, jobs.all_jobs(s['jobs']), costs.limits_of(s), _credit_figure(s, usd), 'page'
+    )
+    return {'code': 'held', 'words': over.words} if over and over.held else None
 
 
 MOVED = (
@@ -295,7 +362,9 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
     AUTO=1 and the estimate's caps (MAX_USD, BOOK_MAX_USD). Test mode: --reply with <test_reply_dir>/handedit_check.txt, no request.
     asks not None (#179): the reviewer's requests after a finished check. The estimate is the one for those requests
     (_handedit/ai_ask_estimate.json, which holds them), the posted requests must be exactly its own, and the job runs
-    handedit_check.py --asks with the estimate's requests written to _handedit/ai_asks.json (test mode: handedit_ask.txt)."""
+    handedit_check.py --asks with the estimate's requests written to _handedit/ai_asks.json (test mode: handedit_ask.txt).
+    The job also carries what was approved, so that nothing else is sent (webapp/stillapproved.py, lib/sendcheck.py): the edited copy, which must
+    still be the one that was brought back, the requests, and the estimate's own fingerprint of what it would send (--plan)."""
     test = bool(s.get('test_reply_dir'))
     ask = asks is not None
     est = costs.estimate(R, 'handedit_ask' if ask else 'handedit_check', costs.limits_of(s), credit_read=credit_read(s))
@@ -318,13 +387,17 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
     b = est['blocked']
     if b and not (test and b['code'] in ('offline', 'no_credit')):
         raise Refused(b['words'])
-    argv = [sys.executable, 'handedit_check.py', R]
-    if ask:
-        from lib import hecheck
+    from lib import editlinks, hecheck
+    from .failures import EDITED_PDF
 
-        with open(os.path.join(R, hecheck.ASKS_FILE), 'w', encoding='utf-8') as f:
-            json.dump(est['asks'], f, ensure_ascii=False, indent=1)  # the estimate's own, never the page's
-        argv += ['--asks', os.path.join(R, hecheck.ASKS_FILE)]
+    sha = _sha_now(hecheck.edited_copy(R))
+    if not sha or sha != ((editlinks.hand_edit(R) or {}).get('edited') or {}).get('sha256'):
+        raise Refused(EDITED_PDF.text)
+    argv = [sys.executable, 'handedit_check.py', R, f'--pdf-sha256={sha}', f'--plan={est["plan"]}']
+    if ask:
+        jobs.refuse_busy(s['jobs'], run, R, 'spend')  # before a waiting job's own requests are written over
+        asks_path = hecheck.save_asks(R, est['asks'])  # the estimate's own, never the page's
+        argv += ['--asks', asks_path, f'--asks-sha256={_sha_now(asks_path)}']
     if test:
         reply = os.path.join(s['test_reply_dir'], 'handedit_ask.txt' if ask else 'handedit_check.txt')
         if not os.path.isfile(reply):
@@ -356,7 +429,9 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
         'what': ('The AI requests for the hand edit' if ask else 'The AI check of the hand edit')
         + (' (test: a saved reply)' if test else ''),
     }
-    return {'argv': argv, 'env_set': env, 'extra': extra}
+    a = {'argv': argv, 'env_set': env, 'extra': extra}
+    at = _read_at(os.path.join(R, hecheck.ASK_ESTIMATE if ask else hecheck.ESTIMATE))
+    return beside_others(s, SM.asked('spend', run, R, est['ceiling_usd'], check=True), a, est['credit_usd'], at)
 
 
 def current_ocr_lang(R=None, kind=None):
@@ -397,7 +472,7 @@ def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
     b = est['blocked']
     if b and not (test and b['code'] in ('offline', 'no_credit')):
         raise Refused(b['words'])
-    argv = list(argv) + ['--plan', est['plan_sha256']]
+    argv = list(argv) + ['--plan', est['plan_sha256'], f'--pdf-sha256={sha}']
     if test:
         reply = os.path.join(s['test_reply_dir'], 'ocr_lang.txt')
         if not os.path.isfile(reply):
@@ -424,13 +499,17 @@ def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
         'test': test,
         'what': 'The AI language check of the scanned pages' + (' (test: a saved reply)' if test else ''),
     }
-    return {'argv': argv, 'env_set': env, 'extra': extra}
+    a = {'argv': argv, 'env_set': env, 'extra': extra}
+    at = _read_at(os.path.join(R, '_intake', 'ai_lang_estimate.json'))
+    return beside_others(s, SM.asked('ocr-lang', run, R, est['ceiling_usd']), a, est['credit_usd'], at)
 
 
 def authorize(s, kind, run, R, fingerprint, asks=None):
     """A single run's Spend (kind 'workorder'), "Ask the AI again" for a run held at its review stop (kind 'retry', #151), or
     the AI's check of a hand edit (kind 'handedit_check', #100). Returns {argv, env_set, extra} for jobs.create(kind='spend' or
     'ai-retry', paid=True)."""
+    if RM.refusal(R, 'spend'):
+        raise Refused(RM.message(R).text)  # before any estimate is read
     if kind == 'retry':
         return authorize_retry(s, run, R, fingerprint)
     if kind == 'handedit_check':
@@ -445,8 +524,8 @@ def authorize(s, kind, run, R, fingerprint, asks=None):
     ej = last_estimate_job(s, run)
     if not ej:
         raise Refused('There is no estimate for this run yet: select "Get a new estimate".')
-    argv = list(ej['argv'])
-    src = argv[2] if len(argv) > 2 else None
+    argv = [*ej['argv'], f'--pdf-sha256={ej.get("book_sha")}']  # the script asks again right before it sends
+    src = argv[2] if len(ej['argv']) > 2 else None
     if not src or not os.path.isfile(src) or BK.hashes(s, [src]).get(src) != ej.get('book_sha'):
         back = uploaded_again(s, ej)  # moved to the Trash, then uploaded again: the copy is used
         if back:
@@ -509,7 +588,9 @@ def authorize(s, kind, run, R, fingerprint, asks=None):
         'test': test,
         **{k: ej.get(k) for k in ('book_sha', 'book_name', 'book_file', 'run_name')},
     }
-    return {'argv': argv, 'env_set': env, 'extra': extra}
+    a = {'argv': argv, 'env_set': env, 'extra': extra}
+    at = _read_at(os.path.join(R, 'run.json'))
+    return beside_others(s, SM.asked('spend', run, R, est['ceiling_usd']), a, est['credit_usd'], at)
 
 
 # ------------------------------------------------------------------ "Ask the AI again" (#151: a run held at its review stop)
@@ -525,10 +606,7 @@ NOTHING_TO_RETRY = 'Nothing that the AI can be asked again is missing in this ru
 
 
 def _load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    return RM.load(p)
 
 
 def retry_fingerprint(R, part):
@@ -575,28 +653,58 @@ def retry_check(s, run, R, worst, per_call):
     L = costs.limits_of(s)
     if per_call > L['per_call_usd']:
         raise Refused(costs.over_limit_words('per_call', per_call, L['per_call_usd']))
+    lost = RM.costs_message(run, R)
+    if lost:
+        raise Refused(lost.text)
     spent, unknown = costs.book_spent(R), requestbudget.run_not_known(R)
     if spent + unknown + worst > L['per_book_usd']:
         raise Refused(costs.over_limit_words('per_book', worst, L['per_book_usd'], spent, unknown))
-    p_ = run.split('/')
-    if p_[0] == 'batches' and len(p_) == 3:  # a batch's PDF: what is left of the batch's limit
-        B = os.path.dirname(R)
-        left = L['per_batch_usd'] - costs.batch_spent(B)['usd'] - requestbudget.batch_not_known(B)
-        if worst > left:
-            raise Refused(
-                f'Asking the AI again could cost up to ${costs.up(worst):.2f}, more than the ${max(0.0, int(left * 100) / 100):.2f} left '
-                f"within this batch's limit of ${L['per_batch_usd']:.2f}."
-            )
+    if over := _over_batch(s, run, R, worst):  # a batch's PDF: what is left of the batch's limit
+        raise Refused(over.words)
     credit = credit_read(s)  # a fresh "Check credit again" read, else one now (free: nothing of the book is sent)
-    if credit is None:
-        credit = check_credit(s).get('usd')
-    if credit is None:
-        raise Refused(credit_words(s))
+    if credit is None or worst > credit:  # credit may have been added since
+        read = check_credit(s)
+        credit = read.get('usd')
+        if credit is None:
+            raise Refused(credit_unread(read.get('why')))
     if worst > credit:
         raise Refused(
             f'Asking the AI again could cost up to ${costs.up(worst):.2f}, more than the ${credit:.2f} of credit left.'
         )
     return L
+
+
+def _over_batch(s, run, R, worst):
+    """Why a retry costing up to `worst` doesn't fit what its batch's limit has left beside the waiting and running jobs, or None."""
+    J = s['jobs']
+    return jobs.beside_others(J, SM.asked('ai-retry', run, R, worst), jobs.all_jobs(J), costs.limits_of(s), None)
+
+
+def _retry_cap(s, run, R, worst):
+    """The limit that the retry's step gets: its worst case up to the cent, and never more than the batch has left."""
+    cap, J = costs.round_up(worst), s['jobs']
+    if RM.in_batch(run):
+        others = SM.unfinished(jobs.all_jobs(J), lambda j: jobs.group_alive(J, j))
+        room = SM.batch_room(SM.asked('ai-retry', run, R, worst), others, costs.limits_of(s)['per_batch_usd'])
+        cap = max(worst, min(cap, room.left if room else worst))
+    return cap
+
+
+def _retry_requests(part, est):
+    return int(est.get('to_read' if part == 'pages' else 'to_send') or 0)
+
+
+def retry_why(s, run, R, part, est):
+    """Why the page can't offer "Ask the AI again" for this estimate, or None: it is missing or was refused, or there isn't room for it beside the
+    jobs that wait or run."""
+    if est and isinstance(est.get('refused'), dict):
+        return est['refused'].get('words') or 'Asking the AI again was left out for its cost.'
+    if not est or not _retry_requests(part, est):
+        return NO_RETRY_ESTIMATE
+    worst = float(est.get('worst_case_usd') or 0)
+    over = _over_batch(s, run, R, worst)
+    held = None if over else held_by_others(s, SM.asked('ai-retry', run, R, worst))
+    return over.words if over else held['words'] if held else None
 
 
 def authorize_retry(s, run, R, fingerprint):
@@ -620,7 +728,7 @@ def authorize_retry(s, run, R, fingerprint):
         raise Refused(RETRY_CHANGED)
     if isinstance(est.get('refused'), dict):
         raise Refused(est['refused'].get('words') or 'Asking the AI again was left out for its cost.')
-    if not int(est.get('to_read' if part == 'pages' else 'to_send') or 0):
+    if not _retry_requests(part, est):
         raise Refused(NO_RETRY_ESTIMATE)
     sends = (
         page_models(est) if part == 'pages' else {'language': str(est.get('model') or '')}
@@ -642,9 +750,12 @@ def authorize_retry(s, run, R, fingerprint):
     src, why = RN.first_original(s, R)
     if why:
         raise Refused(why.replace('Applying the reviewed decisions requires', 'Asking the AI again requires'))
+    # what first_original() has just found the file by
+    sha = RM.original(R)['sha256'] or RM.source(_load(os.path.join(R, '_audit', 'digest.json')))['sha256']
     stop = applysource.stopped_for_retry(R)
     se = stop.get('env', {})
-    cap = f'{costs.round_up(worst):.2f}'
+    most = _retry_cap(s, run, R, worst)
+    cap = f'{most:.2f}' if round(most, 2) == most else f'{most:.6f}'
     env = {
         'RUN_DIR': R,
         **{k: str(v) for k, v in se.items() if k in ('OCR_LANG', 'INTAKE_REUSE', 'INTAKE', 'OUT') and v},
@@ -677,18 +788,22 @@ def authorize_retry(s, run, R, fingerprint):
         'shown': {
             'part': part,
             'ceiling_usd': worst,
-            'max_usd': costs.round_up(worst),
+            'max_usd': most,
             'expected_usd': x.get('usd'),
             'model': model,
         },
         'test': False,
+        'book_sha': sha,
     }
-    return {'argv': ['bash', 'run_api.sh', src, name_, label_], 'env_set': env, 'extra': extra}
+    argv = ['bash', 'run_api.sh', src, name_, label_, f'--pdf-sha256={sha}']
+    return beside_others(s, SM.asked('ai-retry', run, R, most), {'argv': argv, 'env_set': env, 'extra': extra})
 
 
-def authorize_batch(s, label, books_list, total, fingerprint):
+def authorize_batch(s, label, books_list, total, fingerprint, list_sha256, pdfs_sha256):
     """A batch's Spend: books_list is the app's book list file, total the costs.batch() shown (its fingerprint checked by
-    the caller against the one shown). Returns {argv, env_set, extra}."""
+    the caller against the one shown). list_sha256: the list's fingerprint, and pdfs_sha256 that of the PDFs in it, which the approval covers: batch_api.sh runs
+    no other list and no other PDFs.
+    Returns {argv, env_set, extra}."""
     test_from = s.get('test_batch_from')
     jobs_n = str(int(s.get('batch_jobs') or 10))  # books in progress at once inside the batch (one place of max_jobs)
     if test_from:
@@ -707,7 +822,7 @@ def authorize_batch(s, label, books_list, total, fingerprint):
             raise Refused(
                 f'This batch could cost up to ${costs.up(total["ceiling_usd"]):.2f}, more than the ${total["credit_usd"]:.2f} of credit left.'
             )
-        if total['credit_usd'] is None:
+        if total['credit_usd'] is None and total['sends']:
             raise Refused("The credit couldn't be checked, so the cost can't be compared with it.")
         env = {'AUTO': '1', 'JOBS': jobs_n, 'BATCH_MAX_USD': f'{total["bounds"]["BATCH_MAX_USD"]:.2f}', 'MODEL': model}
         if total['bounds'].get('MAX_USD'):
@@ -741,4 +856,13 @@ def authorize_batch(s, label, books_list, total, fingerprint):
         },
         'test': bool(test_from),
     }
-    return {'argv': ['bash', 'batch_api.sh', label, books_list], 'env_set': env, 'extra': extra}
+    argv = ['bash', 'batch_api.sh', label, f'--list-sha256={list_sha256}', f'--pdfs-sha256={pdfs_sha256}', books_list]
+    if not test_from:  # what it may spend now: its limit without what the batch had cost before
+        most = total['bounds']['BATCH_MAX_USD'] - total['spent_usd'] - total['not_known_usd']
+        extra['shown']['max_usd'] = (
+            max(total['ceiling_usd'], requestbudget.rounded_down(most)) if total['sends'] else 0.0
+        )
+    R = os.path.join(s['runs'], 'batches', label)
+    at = _read_at(*(os.path.join(b['R'], 'run.json') for b in total['books'] if b.get('estimate')))
+    job = SM.asked('batch', f'batches/{label}', R, extra['shown'].get('max_usd'))
+    return beside_others(s, job, {'argv': argv, 'env_set': env, 'extra': extra}, total['credit_usd'], at)

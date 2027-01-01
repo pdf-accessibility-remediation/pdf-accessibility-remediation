@@ -653,7 +653,11 @@ def test_ui_wording_h4_and_l1():
     assert 'Preview Sample (' in panel
     assert 'e.language_misreads.count' in panel
     assert (
-        'This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.'
+        'This PDF looks like a dictionary or wordbook.' in panel
+        and 'Some pages are laid out like a dictionary.' in panel
+    )
+    assert (
+        ' Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.'
         in panel
     )
     assert (
@@ -1018,11 +1022,13 @@ def test_part_a_ui_markup_and_filter_notes_guard():
             "const mt = e.target.closest('button[data-misread-tag]')"
         )
     ]
+    part = page[page.index('function langRedrawPart(') : page.index('let dictSearches = 0;')]
+    assert 'y = window.scrollY' in part and 'window.scrollTo(0, y)' in part and 'scrollIntoView' not in part
     assert (
-        'window.scrollY' in ex_blk and 'window.scrollTo(0, y)' in ex_blk and 'scrollIntoView' not in ex_blk
+        'langRedrawPart(' in ex_blk and 'renderLanguages()' not in ex_blk and 'scrollIntoView' not in ex_blk
     )  # #220: the misreads' pages (the excluded fold is gone)
     ms_blk = page[page.index("if (act === 'more-sample')") : page.index("if (act === 'search')")]
-    assert 'window.scrollY' in ms_blk and 'window.scrollTo(0, y)' in ms_blk
+    assert 'langRedrawPart(' in ms_blk and 'renderLanguages()' not in ms_blk and 'scrollIntoView' not in ms_blk
     # Sidebar stability & badge spacing
     # #227 (347): no room is kept for the scroll bar, so the header's line reaches the window's edge. A pop-up that opens over the page keeps the bar's room instead
     assert 'html { background: var(--bg); }' in page and not re.search(r'\bhtml \{[^}]*scrollbar-gutter', page)

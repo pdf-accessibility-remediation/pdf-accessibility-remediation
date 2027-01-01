@@ -15,9 +15,10 @@ Running, Stopped: Needs a Person, Failed, Cleared. A finished run's status is wo
 (lib/glance.py with_release), without hashing any PDF: the run page does the full check.
 """
 
-import os, json, html, hashlib, threading, datetime, urllib.parse
+import os, json, html, hashlib, contextlib, threading, datetime, urllib.parse
+from typing import Any
 from lib import applysource, dates as D, costs, release as REL
-from . import books as BK, jobs, lang as LG
+from . import allornone as AON, books as BK, jobs, lang as LG, runmeta as RM, savedfiles as SF
 
 E = html.escape
 MARKS = (
@@ -37,12 +38,16 @@ HELD_MARKS = (
 )  # #151: what the hold is read from
 ACT_LINE = 'View ongoing processes and open reviews. Select "Open" to return to an item.'  # #203: under "Active Work"
 HELD_WORDS = 'AI Suggestions Missing'  # a waiting run held because AI suggestions are missing (#151)
+WORDED = (
+    'Queued',
+    RM.UNAVAILABLE,
+)  # the statuses a run's row in My Workspace says in their own words, not by their group's name
 
 
 def _load(p):
     try:
         return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
 
 
@@ -283,29 +288,28 @@ def row_of(s, run, R, rd=None, nm=None):
     """One run's row (without the jobs laid over it). rd: the request's reader (one read of each file per request: a
     batch page's, #93); nm: the request's names snapshot."""
     rd = rd or _load
+    if RM.damaged(R, rd):
+        return unavailable_row(s, run, R, rd, nm)
     rec = rd(os.path.join(R, 'record.json'))
-    intake = rd(os.path.join(R, '_intake', 'intake.json')) or {}
-    runj = rd(os.path.join(R, 'run.json')) or {}
+    intake = RM.intake(R, rd)
+    runj = RM.record(os.path.join(R, 'run.json'), rd)
     ask = None if rec else LG.asks(R, rd)
     if rec:
-        doc = rec.get('document') or {}
-        file, sha = doc.get('file') or '', doc.get('sha256')
+        doc = RM.document(rec)
+        file, sha = doc['file'], doc['sha256']
         name, words = _status_of_record(R, rec)
-        when = (rec.get('run') or {}).get('started') or rec.get('generated') or ''
+        when = RM.text(RM.part(rec, 'run').get('started')) or RM.text(rec.get('generated'))
     else:
-        o = intake.get('original') or {}
+        o, src = RM.original(R, rd), RM.source(runj)
         stopped = applysource.source_of(rd(os.path.join(R, 'review_stop.json')))
-        file, sha = (
-            o.get('file') or os.path.basename(stopped) or (runj.get('source') or {}).get('file') or '',
-            o.get('sha256') or (runj.get('source') or {}).get('sha256'),
-        )
+        file, sha = o['file'] or os.path.basename(stopped) or src['file'], o['sha256'] or src['sha256']
         if not sha and has_source(R):  # R17: its own PDF says which book it is
             from . import runs as RN
 
             p = RN.own_pdf(R)
             sha = RN.own_sha(s, R)
             file = file or os.path.basename(p)
-        when = runj.get('started') or intake.get('written') or ''
+        when = RM.text(runj.get('started')) or RM.text(intake.get('written'))
         if os.path.isfile(os.path.join(R, 'workorder.ai.json')):
             name = words = (
                 'Queued'
@@ -326,26 +330,17 @@ def row_of(s, run, R, rd=None, nm=None):
             name = words = 'Not Started'  # R17: only its own PDF so far
         else:
             name, words = 'Stopped', 'Stopped Before It Finished'
-    if not when:
-        try:
-            when = datetime.datetime.fromtimestamp(os.path.getmtime(R)).isoformat(timespec='seconds')
-        except OSError:
-            when = ''
+    when = when or folder_time(R)
     a = costs.actual(
         R, rec, rd=rd, call=False
     )  # the record read above: once (#93); a reused reply's own call isn't shown here (#227)
     parts = run.split('/')
-    pages = ((rec or {}).get('document') or {}).get('pages') or (intake.get('original') or {}).get('pages')
-    if not pages and sha:
-        pages = (
-            (nm.cache() if nm else (_load(os.path.join(s['jobs'], 'books-cache.json')) or {})).get(sha, {}).get('pages')
-        )
+    pages = RM.document(rec)['pages'] or RM.original(R, rd)['pages'] or RM.pages(BK.cached_pages(s, sha, nm))
     return {
         'run': run,
         'lang_kind': ask,
         'sha': sha,
-        'book': (BK.name_of_sha(s, sha, file, nm) if sha else None)
-        or BK.stem_name(file or parts[-2 if parts[0] != 'batches' else -1]),
+        'book': (BK.name_of_sha(s, sha, file, nm) if sha else None) or BK.stem_name(file or RM.folder_name(run)),
         'file': BK.shown_file(file) if file else '',
         'status': name,
         'words': words,
@@ -355,7 +350,45 @@ def row_of(s, run, R, rd=None, nm=None):
         'batch': parts[1] if parts[0] == 'batches' else None,
         'finished': bool(rec),
         'session_open': bool(rec) and session_open(R),
-        'pages': pages if isinstance(pages, int) else None,
+        'pages': pages,
+    }
+
+
+def folder_time(R):
+    try:
+        return datetime.datetime.fromtimestamp(os.path.getmtime(R)).isoformat(timespec='seconds')
+    except OSError:
+        return ''
+
+
+def unavailable_row(s, run, R, rd=None, nm=None):
+    """The row of a run whose details can't be used (webapp/runmeta.py damaged): it stays in the list, under the best name its files still give it,
+    and says so. No cost, pages or finished result are claimed: none of them is known."""
+    o, parts = RM.known(R, rd), run.split('/')
+    file, sha = o['file'] or '', o['sha256']
+    try:
+        if not file and has_source(R):
+            from . import runs as RN
+
+            file = os.path.basename(RN.own_pdf(R) or '')
+        book = BK.name_of_sha(s, sha, file, nm) if sha else None
+    except Exception:
+        book = None  # the names files too: the run's own name is always there
+    return {
+        'run': run,
+        'lang_kind': None,
+        'sha': sha,
+        'book': book or BK.stem_name(file or RM.folder_name(run)),
+        'file': file,
+        'status': RM.UNAVAILABLE,
+        'words': RM.UNAVAILABLE,
+        'when': folder_time(R),
+        'cost': None,
+        'reused': False,
+        'batch': parts[1] if parts[0] == 'batches' else None,
+        'finished': False,
+        'session_open': False,
+        'pages': None,
     }
 
 
@@ -395,6 +428,34 @@ def settled():
             _ahead.wait()
 
 
+ROW_KINDS: dict[tuple[str, ...], tuple[type, ...]] = {
+    ('run', 'book', 'file', 'status', 'words', 'when'): (str,),
+    ('sha', 'batch', 'lang_kind'): (str, type(None)),
+    ('finished', 'session_open'): (bool,),
+    ('cost',): (int, float, type(None)),
+}
+
+
+def _whole(entry: Any) -> bool:
+    """Whether an entry of home-index.json is one ({'key': [code, …], 'row': row_of()'s}): a row of another shape is worked out again."""
+    if not isinstance(entry, dict) or not isinstance(entry.get('key'), list) or not entry['key']:
+        return False
+    row = entry.get('row')
+    if not isinstance(row, dict) or 'pages' not in row:  # a row cached before Q5 has no pages
+        return False
+    if any(not isinstance(row.get(name), kinds) for names, kinds in ROW_KINDS.items() for name in names):
+        return False
+    return not isinstance(row['cost'], bool) and (
+        row['pages'] is None or type(row['pages']) is int and row['pages'] > 0
+    )
+
+
+def kept_rows(s: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """home-index.json's rows by run, without what isn't one; {} when the file is missing or can't be used."""
+    kept = _load(os.path.join(s['jobs'], 'home-index.json'))
+    return {run: x for run, x in kept.items() if _whole(x)} if isinstance(kept, dict) else {}
+
+
 def index(s, nm=None):
     """Every run's row (cached by its records' mtimes and the version of the code that worked it out), newest first, with the app's jobs laid over them, and the batches.
     nm: the request's names snapshot (webapp/names.py), which reads each names file and the job files once."""
@@ -406,26 +467,28 @@ def index(s, nm=None):
         a, _ahead = _ahead, None
         more = a.rows() if a else {}
         nm = nm or NM.snapshot(s)
-        cache = _load(cp) or {}
+        cache = kept_rows(s)
         have = {**cache, **more}
         rows, fresh = [], {}
         for run, R in run_folders(s['runs']):
             k = key(R)
             c = have.get(run)
-            if c and c.get('key') == k and 'pages' in c['row']:
-                row = c['row']  # a row cached before Q5 has no pages: drawn again
+            if c and c.get('key') == k:
+                row = c['row']
             else:
                 try:
                     row = row_of(s, run, R, rd=reader(), nm=nm)  # the row's own reader: what it read goes with it
-                except Exception:
-                    continue  # an unreadable folder is left out, never fails the page
+                except (
+                    Exception
+                ):  # never fails the page, and never hides the run; not kept, so the next pass looks again
+                    rows.append(unavailable_row(s, run, R))
+                    continue
             fresh[run] = {'key': k, 'row': row}
             rows.append(dict(row))
         if fresh != cache:
-            tmp = cp + f'.{os.getpid()}.tmp'
-            os.makedirs(os.path.dirname(cp), exist_ok=True)
-            json.dump(fresh, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
-            os.replace(tmp, cp)
+            with contextlib.suppress(OSError):  # a full disk: the rows are read again next time
+                os.makedirs(os.path.dirname(cp), exist_ok=True)
+                AON.write_text(cp, json.dumps(fresh, ensure_ascii=False))
     over(s, rows, nm)
     for r in rows:  # names resolved now: a rename shows at once (Patrick, 2026-11-06)
         if r.get('sha'):
@@ -521,6 +584,8 @@ def over(s, rows, nm=None):
                     r['place'] = pos.get(j['id'])
                     r['words'] = jobs.queued_words(r['place'])
                 r['active'] = True
+        elif r['status'] == RM.UNAVAILABLE:
+            pass  # an earlier job's end says nothing that can be acted on
         elif j['status'] == 'needs-spend' and j['kind'] != 'ai-retry':
             r['status'], r['words'] = 'Estimate Ready', 'Waiting: open it and select "Get a new estimate"'  # 05 M2
         elif (
@@ -578,6 +643,8 @@ def pill(g, words=None):
     or batch has its own pill with its place in line; the filter still counts it under "Processing"."""
     if words and words.startswith('Queued'):
         return f'<span class="hm-pill hm-g-queued">{E(words)}</span>'
+    if words == RM.UNAVAILABLE:
+        return f'<span class="hm-pill hm-g-{g}">{E(words)}</span>'
     name = GROUP_NAMES[g]
     return f'<span class="hm-pill hm-g-{g}">{E(name)}</span>' + (
         f' <span class="hm-st">{E(words)}</span>' if words and words != name else ''
@@ -607,23 +674,28 @@ def batches(s, rows, nm=None):
     out = []
     for lb in labels:
         bs = by.get(lb, [])
-        meta = _load(os.path.join(s['jobs'], 'batches', f'{lb}.json')) or {}
-        if not bs and not meta:
+        kept = os.path.join(s['jobs'], 'batches', f'{lb}.json')
+        meta = SF.batch(kept)
+        if not bs and not meta and not SF.batch_damaged(kept):
             continue
         done = sum(1 for r in bs if r['finished'])
         lj = last.get(f'batches/{lb}')
         gs = [group_of(r) for r in bs]
+        sends = [r['run'].split('/')[-1] for r in bs if r['status'] == 'Estimate Ready']
+        renewed = bool(lj and sends) and len(jobs.new_estimates(js, lb, sends, lj)) == len(
+            sends
+        )  # since that start: it can be approved again
         g = (
             'processing'
             if (lj and lj['status'] in jobs.ACTIVE) or 'processing' in gs
             else 'failed'
-            if lj and lj['status'] == 'failed'
+            if lj and lj['status'] == 'failed' and not renewed
             else 'waiting-review'
             if 'waiting-review' in gs
             else 'done'
             if gs and all(x == 'done' for x in gs)
             else 'not-started'
-            if not lj and all(x == 'not-started' for x in gs)
+            if (not lj or renewed) and all(x == 'not-started' for x in gs)
             else 'in-progress'
         )
         n_done = sum(1 for x in gs if x == 'done')
@@ -650,7 +722,7 @@ def batches(s, rows, nm=None):
             else f'{n_done} of {len(bs)} Ready or Shipped',
         }[g]
         stopped = sum(
-            1 for r in bs if r['status'] in ('Stopped', 'Failed')
+            1 for r in bs if r['status'] in ('Stopped', 'Failed', RM.UNAVAILABLE)
         )  # blind QA #10: a PDF that stopped is said beside the ones that didn't
         if stopped and g in ('waiting-review', 'in-progress') and state != 'Stopped':
             state += f' · {stopped} stopped'
@@ -965,7 +1037,7 @@ def page(
             label = r.get('name') or r['run'].split('/')[-1]
             rid = 'hm-r-' + hashlib.sha1(r['run'].encode()).hexdigest()[:10]
             B.append(
-                f'<tr><th scope="row" id="{rid}"><span class="hm-run">{E(label)}</span>{book_cell(r["book"], r["file"])}</th><td>{pill(r["group"], r["words"] if r["status"] == "Queued" else None)}</td>'
+                f'<tr><th scope="row" id="{rid}"><span class="hm-run">{E(label)}</span>{book_cell(r["book"], r["file"])}</th><td>{pill(r["group"], r["words"] if r["status"] in WORDED else None)}</td>'
                 f'<td>{E(pages_words(r.get("pages")))}</td><td class="pp-nw">{E(D.day(r["when"]) if r["when"] else "date not recorded")}</td>'
                 f'<td class="hm-acts"><a class="pp-btn" href="{E(run_href(r["run"]))}" aria-describedby="{rid}">Open</a> '
                 + menu(

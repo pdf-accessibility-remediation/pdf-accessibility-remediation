@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from lib import costs, figpasses, firstrequest
+from lib import costs, damage, figpasses, firstrequest
 from lib import requestbudget as RB
 from test_figure_requests_run import HERE, env, figures_pdf
 
@@ -118,6 +118,23 @@ def test_a_lost_request_is_not_sent_again_past_the_batch_limit(batch):
     assert sent == 0 and 'for earlier AI requests whose charge is not known, more than the limit' in said, said
     said, sent = b.start(2.7 * worst, RETRY=1)
     assert sent == 1 and 'Charges Not Known: Up to $' in said and b.risked() == pytest.approx(2 * worst, abs=1e-9), said
+
+
+@pytest.mark.parametrize(
+    'text', ['{', '3', '{}', '[{"name": "gone", "cost_usd": "1"}]', '[{"name": "gone", "cost_usd": null}]']
+)
+def test_nothing_is_sent_when_the_costs_in_the_trash_cannot_be_read(batch, text):
+    """The script's own check: a batch may be started by hand, or wait in the app's list while the file is damaged."""
+    b = batch(1)
+    b.folder.mkdir(parents=True)
+    trashed = b.folder / 'trashed.json'
+    trashed.write_text(text)
+    said, sent = b.start(200)
+    why = damage.batch_costs(str(b.folder), terminal=True).text
+    assert sent == 0 and f'stopped: {why}' in said and 'Traceback' not in said, said
+    trashed.write_text('[{"name": "gone", "cost_usd": 0.1}]')
+    said, sent = b.start(200, RETRY=1)
+    assert sent == 2 and 'Already Spent in This Batch: $0.10' in said, said  # the request and its second try
 
 
 def test_the_apps_own_batch_limit_lets_a_batch_go_on_after_a_lost_request(batch):
@@ -418,6 +435,20 @@ def test_a_batch_adds_up_what_was_paid_before_it_rounds(tmp_path, cost, total):
     at = costs.batch(places, limit=total, folder=str(tmp_path))
     assert at['spent_usd'] == at['could_cost_usd'] == total and at['fits']['batch']
     assert not costs.batch(places, limit=RB.rounded_down(total - 1e-6), folder=str(tmp_path))['fits']['batch']
+
+
+@pytest.mark.parametrize('estimate', [None, '', '{"schema": ', '[]'], ids=['missing', 'empty', 'cut off', 'a list'])
+def test_only_a_pdf_with_its_saved_answer_adds_nothing(tmp_path, estimate):
+    """A batch over its limit goes on when the PDFs left send nothing. One whose estimate is missing or can't be read may send something."""
+    folder(tmp_path / 'done', record={'run': {'usage': {'cost_usd': 2}}, 'cost_total_usd': 2, 'document': {}})
+    saved, unknown = folder(tmp_path / 'saved', workorder={}, response={}), folder(tmp_path / 'unknown')
+    if estimate is not None:
+        (tmp_path / 'unknown' / 'estimate.json').write_text(estimate)
+    free = costs.batch([saved], limit=1, folder=str(tmp_path))
+    assert (free['spent_usd'], free['sends'], free['fits']['batch']) == (2, False, True)
+    for left in ([unknown], [saved, unknown]):
+        at = costs.batch(left, limit=1, folder=str(tmp_path))
+        assert at['books'][-1]['adds_usd'] is None and at['sends'] and not at['fits']['batch']
 
 
 def test_several_requests_are_added_up_from_their_own_charges(tmp_path):

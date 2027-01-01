@@ -82,7 +82,15 @@ When the pipeline found something, the hint says so ("12 tables, all with header
 
 The help lines keep the WCAG numbers, as PAC's report shows them.
 
-**Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits in the bar at the bottom, says nothing until your first change, and is not announced. A failed save is shown in a message and announced (not when the page is leaving after a Record). The page tries again every few seconds, and says "Your answers are saved again." when it works. A save sent again because its answer was lost counts as saved. A draft older than the one saved is never written over it, for example from a second tab: the page says so and does not try again until your next change.
+**Saving is automatic,** as on the review page: about a second after each change, one save at a time, with the browser keeping a copy. "All changes saved" / "Saving…" sits in the bar at the bottom, says nothing until your first change, and is not announced. A failed save is shown in a message and announced (not when the page is leaving after a Record). The page tries again every few seconds, and says "Your answers are saved again." when it works. A save sent again because its answer was lost counts as saved.
+
+**A page that is out of date changes nothing.** When the same part was changed, or recorded, in another tab or window, or the PDF changed, this page can neither save nor record. It says so and asks you to reload. The newer answers stay. The two parts are separate: a change to one never makes the other's page out of date.
+
+**What was typed and not saved comes back after a reload.** The page always starts from the saved answers, never from text that the browser puts back into the form by itself. Then it looks at the browser's own copy:
+
+- **The copy comes back by itself, and is saved,** when nothing else changed: the PDF is the same, and the saved answers are the ones the copy was entered from, or exactly the ones that this page had last sent (their reply was lost).
+- **The copy is only offered** when the saved answers are different, for example from another tab, or the PDF changed. Choose **Use these answers** or **Discard them**. For an earlier version of the PDF the button is **Use these notes**: it brings back the notes, and each result is chosen again.
+- **The copy is dropped** when the same answers are already saved or recorded. Two answers are the same only when the server would store the same text: "PDF 1 2" and "PDF 12" are different.
 
 **A draft never keeps "Checked By"**, on the server or in the browser: it carries no name to the next person. A draft saved before 2026-11-01 has its name dropped when it loads.
 
@@ -90,7 +98,7 @@ The help lines keep the WCAG numbers, as PAC's report shows them.
 
 ### Recording
 
-**Record the PAC 2026 results / Record the screen-reader test results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary, "Fix These Before Recording", that takes focus; nothing is recorded while one remains. A problem leaves the summary and its field as soon as it is fixed, and the summary goes with the last one. The summary's **×** closes it.
+**Record the PAC 2026 results / Record the screen-reader test results** sends the answers to the same code `manual_checks.py` uses. Problems come back from that code, each shown under its field and in a summary, "Fix These Before Recording", that takes focus; nothing is recorded while one remains. While a part is being recorded, its fields can't be changed, and answers still being saved are waited for first. A problem leaves the summary and its field as soon as it is fixed, and the summary goes with the last one. The summary's **×** closes it.
 
 Recording clears the section's draft, so the answers never come back as a draft. The page stays, with a message (a green left border) saying what changed and what is still needed. With a Fail, it adds "1 issue noted: it is kept in the report for future reference and additional review." There is no **Review again** here: it stays on the run page.
 
@@ -299,6 +307,7 @@ release/shipped.json    [{n, shipped, by, pdf: {sha256, …}, where, note, withd
 - **The latest results of a part on a file are the ones that count.** Earlier ones stay in the record.
 - **`result` is what the person saw,** never rewritten. Only the reading changed on 2026-10-31.
 - **`code`** is the git commit the writer ran on. An app started before a `git pull` writes with its old code until it is restarted, and this field shows which code that was.
+- **`base_revision`** is a page's mark of what it showed of a part: its recorded checks, its draft and the PDF. Every save and every record from a page sends it back (`review/manual.py`). Under the record lock, a page whose mark is not the current one gets a 409 with `stale: true`, and nothing is written. A check recorded with `manual_checks.py` has no such mark, and leaves a newer draft alone.
 - **Reads fail closed:** a missing item, an unknown result or an unknown item (retired ones are known) makes that part "could not be read in full: record it again", never completed. Its Fails still count as issues noted. An `accepted` key (reserved earlier for a "Fail, Accepted with a Note") is no longer needed, and is read by the result alone.
 - **`record.json` keeps copies for the archive,** never read back for a decision: `manual_checks` (each part's latest results with their `state`, which is completed, could not be read, or earlier version, shown as "previous version"; and `issues`) and `release`.
 - **A run made from an edited PDF reads its parent's `release/checks.json`** (from `hand_edit.parent.run`, `lib/editlinks.py`) in `webapp/manualpage.py` `parent_results`, for the page only. They never join the run's own records (`release.load`), so no status, glance, mirror, `review.md` section or Ship reads them. A version is "the version that was edited" (`hand_edit.base_sha256`), "that run's last version" (`parent.output_sha256`, an edit of the original) or "a previous version of that run", each with its session. `_parent_ok` checks the file's shape first and rejects it whole when any part is not as the readers expect.

@@ -100,6 +100,12 @@ def js(port, method, path, body=None):
     return st, json.loads(b or b'{}')
 
 
+def seen(port, sec='pac'):
+    """What an evaluation page opened now would send back with a save or a record of this part."""
+    s = js(port, 'GET', f'/api/run/{RUN}/checks')[1]
+    return {'section': sec, 'base_revision': s['sections'][sec]['base_revision']}, s['sha']
+
+
 def visible(page):
     """The page's text as a person sees it: no tags, no JSON data block."""
     page = re.sub(
@@ -191,11 +197,12 @@ def test_a_run_with_no_recorded_hash_is_never_called_changed(mapp):
     st, s = js(mapp['port'], 'GET', f'/api/run/{RUN}')
     assert s['manual']['disk_same'] is None and s['manual']['refusal'] is None and 'sections' not in s['manual']
     assert s['manual']['disk_missing'] is False  # #203: Bring back stays offered
+    page, sha = seen(mapp['port'])
     st, r = js(
         mapp['port'],
         'POST',
         f'/api/run/{RUN}/checks/record',
-        {'section': 'pac', 'data': PAC, 'shown_sha256': s.get('sha')},
+        {**page, 'data': PAC, 'shown_sha256': sha},
     )
     assert st == 200  # F1: the first Record takes the disk hash
     rec = core.load(os.path.join(mapp['R'], 'record.json'))
@@ -220,7 +227,7 @@ def test_the_evaluation_page_with_a_trailing_slash_redirects_and_record_lands_on
     assert st == 302 and h['Location'] == f'/run/{RUN}/checks?recorded=pac'  # the query kept
     st, s = js(port, 'GET', f'/api/run/{RUN}/checks')
     st, r = js(
-        port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC, 'shown_sha256': s.get('sha')}
+        port, 'POST', f'/api/run/{RUN}/checks/record', {**seen(port)[0], 'data': PAC, 'shown_sha256': s.get('sha')}
     )
     assert st == 200
     src = open(os.path.join(os.path.dirname(MP.__file__), 'manual.js'), encoding='utf-8').read()
@@ -274,7 +281,7 @@ def test_a_pass_the_automated_check_could_not_confirm_is_the_persons_own(mapp, m
         port,
         'POST',
         f'/api/run/{RUN}/checks/record',
-        {'section': 'screen_reader', 'data': data, 'shown_sha256': s.get('sha')},
+        {**seen(port, 'screen_reader')[0], 'data': data, 'shown_sha256': s.get('sha')},
     )
     assert st == 200, r
     items = core.load(os.path.join(R, 'release', 'checks.json'))['screen_reader'][-1]['items']
@@ -304,22 +311,23 @@ def test_a_pass_the_automated_check_could_not_confirm_is_the_persons_own(mapp, m
 def test_drafts_newer_wins_and_a_late_one_after_record_is_refused(mapp):
     port, path = mapp['port'], f'/api/run/{RUN}/checks/draft'
     st, s = js(port, 'GET', f'/api/run/{RUN}/checks')
-    sha = s['sha']
+    page, sha = seen(port)
     half = {'by': 'Kim', 'items': {'contrast': {'result': 'fail', 'note': 'p. 3'}}}
     assert (
         js(
             port,
             'POST',
             path,
-            {'section': 'pac', 'data': half, 'saved_at': '2026-11-01T10:00:02.000Z', 'for_sha256': sha},
+            {**page, 'data': half, 'saved_at': '2026-11-01T10:00:02.000Z', 'for_sha256': sha},
         )[0]
         == 200
     )
+    page, _ = seen(port)
     st, r = js(
         port,
         'POST',
         path,
-        {'section': 'pac', 'data': {'by': 'Old'}, 'saved_at': '2026-11-01T10:00:01.000Z', 'for_sha256': sha},
+        {**page, 'data': {'by': 'Old'}, 'saved_at': '2026-11-01T10:00:01.000Z', 'for_sha256': sha},
     )
     assert st == 409 and r['error'] == M.STALE  # two tabs: the newer one stays
     st, s = js(port, 'GET', f'/api/run/{RUN}/checks')
@@ -329,7 +337,7 @@ def test_drafts_newer_wins_and_a_late_one_after_record_is_refused(mapp):
         'POST',
         path,
         {
-            'section': 'pac',
+            **page,
             'data': {'fields': {'pages_checked': 'K' * 1000}},
             'saved_at': '2026-11-01T10:00:03.000Z',
             'for_sha256': sha,
@@ -341,12 +349,10 @@ def test_drafts_newer_wins_and_a_late_one_after_record_is_refused(mapp):
         port,
         'POST',
         f'/api/run/{RUN}/checks/record',
-        {'section': 'pac', 'data': PAC, 'shown_sha256': sha, 'draft_saved_at': '2026-11-01T10:00:04.000Z'},
+        {**page, 'data': PAC, 'shown_sha256': sha, 'draft_saved_at': '2026-11-01T10:00:04.000Z'},
     )
     assert st == 200
-    st, r = js(
-        port, 'POST', path, {'section': 'pac', 'data': half, 'saved_at': '2026-11-01T10:00:03.500Z', 'for_sha256': sha}
-    )
+    st, r = js(port, 'POST', path, {**page, 'data': half, 'saved_at': '2026-11-01T10:00:03.500Z', 'for_sha256': sha})
     assert st == 409  # F2: handled late, posted before Record
     st, s = js(port, 'GET', f'/api/run/{RUN}/checks')
     assert s['sections']['pac']['draft'] is None and s['sections']['pac']['current']['by'] == 'Kim'
@@ -356,29 +362,48 @@ def test_a_draft_sent_again_after_a_lost_answer_is_saved(mapp):
     """Review 33: the save worked but its answer was lost, so the page sends the same draft again. Only that is "saved":
     other answers with the same time, and anything after a Record, are refused, and the page is told not to try again."""
     port, path = mapp['port'], f'/api/run/{RUN}/checks/draft'
-    sha = js(port, 'GET', f'/api/run/{RUN}/checks')[1]['sha']
+    page, sha = seen(port)
     d = {
-        'section': 'pac',
+        **page,
         'data': {'by': 'Kim', 'items': {'contrast': {'result': 'fail', 'note': 'p. 3'}}},
         'saved_at': '2026-11-01T10:00:02.000Z',
         'for_sha256': sha,
     }
-    assert js(port, 'POST', path, d) == (200, {'saved_at': d['saved_at']})
+    st, first = js(port, 'POST', path, d)
+    now = seen(port)[0]['base_revision']
+    assert st == 200 and first == {'saved_at': d['saved_at'], 'base_revision': now} and now != page['base_revision']
     kept = open(M.drafts_path(mapp['R']), encoding='utf-8').read()
-    assert js(port, 'POST', path, d) == (200, {'saved_at': d['saved_at']})
+    assert js(port, 'POST', path, d) == (200, first)
     stale = (409, {'error': M.STALE, 'stale': True})
     assert js(port, 'POST', path, {**d, 'data': {'items': {'contrast': {'result': 'pass'}}}}) == stale
-    assert js(port, 'POST', path, {**d, 'for_sha256': 'f' * 64}) == stale
+    assert js(port, 'POST', path, {**d, 'for_sha256': 'f' * 64}) == (409, {'error': M.CHANGED, 'stale': True})
+    # from what the page shows now, too: the same time is never two different answers
+    other = {**d, 'base_revision': now, 'data': {'items': {'contrast': {'result': 'pass'}}}}
+    assert js(port, 'POST', path, other) == stale
     assert open(M.drafts_path(mapp['R']), encoding='utf-8').read() == kept
     assert (
         js(
             port,
             'POST',
             f'/api/run/{RUN}/checks/record',
-            {'section': 'pac', 'data': PAC, 'shown_sha256': sha, 'draft_saved_at': d['saved_at']},
-        )[0]
-        == 200
+            {**d, 'shown_sha256': sha, 'draft_saved_at': d['saved_at'], 'data': PAC},
+        )
+        == stale
+    )  # nor recorded as the answers saved then
+    assert not os.path.exists(os.path.join(mapp['R'], 'release', 'checks.json'))
+    st, r = js(
+        port,
+        'POST',
+        f'/api/run/{RUN}/checks/record',
+        {
+            **page,
+            'base_revision': now,
+            'data': PAC,
+            'shown_sha256': sha,
+            'draft_saved_at': '2026-11-01T10:00:02.001Z',
+        },
     )
+    assert st == 200, r
     assert js(port, 'POST', path, d) == stale
 
 
@@ -591,8 +616,12 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
 
 # ------------------------------------------------------------------ Record and its refusals
 def test_record_errors_come_back_per_field_and_nothing_is_written(mapp):
+    page, sha = seen(mapp['port'])
     st, r = js(
-        mapp['port'], 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': {'by': '', 'items': {}}}
+        mapp['port'],
+        'POST',
+        f'/api/run/{RUN}/checks/record',
+        {**page, 'shown_sha256': sha, 'data': {'by': '', 'items': {}}},
     )
     assert st == 400 and {'by', 'items.pac_wcag.result'} <= {e['field'] for e in r['errors']}
     assert not os.path.exists(os.path.join(mapp['R'], 'release', 'checks.json'))
@@ -600,8 +629,8 @@ def test_record_errors_come_back_per_field_and_nothing_is_written(mapp):
 
 def test_record_refusals_in_their_own_words(mapp):
     port, R = mapp['port'], mapp['R']
-    st, r = js(port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC, 'shown_sha256': '0' * 64})
-    assert st == 409 and r['error'] == M.CHANGED
+    st, r = js(port, 'POST', f'/api/run/{RUN}/checks/record', {**seen(port)[0], 'data': PAC, 'shown_sha256': '0' * 64})
+    assert st == 409 and r == {'error': M.CHANGED, 'stale': True}
     os.makedirs(os.path.join(R, 'reviews', 'work'))
     st, r = js(port, 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC})
     assert st == 409 and r['error'] == M.MAKING
@@ -647,7 +676,12 @@ def test_a_full_section_in_four_byte_characters_fits(mapp):
         'items': {x['key']: {'result': 'pass', 'note': c * 1000} for x in REL.CHECKLIST['screen_reader']},
     }
     raw = json.dumps(
-        {'section': 'screen_reader', 'data': data, 'saved_at': '2026-11-01T10:00:00Z', 'for_sha256': s['sha']},
+        {
+            **seen(port, 'screen_reader')[0],
+            'data': data,
+            'saved_at': '2026-11-01T10:00:00Z',
+            'for_sha256': s['sha'],
+        },
         ensure_ascii=False,
     ).encode()
     assert 50000 < len(raw) <= W.MAX_BODY

@@ -6,7 +6,8 @@ saved reply". Every command is run_api.sh's own; nothing here sends to the AI se
                  need OCR it stops first for "Language of the Scanned Pages" (D4), then ESTIMATE=1 [OCR_LANG=…] again
     spend        AUTO=1 MAX_USD=… MODEL=… REVIEW=1 [OCR_LANG] bash run_api.sh …           paid (spend.authorize)
     rerun        REVIEW=1 [OCR_LANG] bash run_api.sh …   free: only when a complete reply is saved (03 §2); a rerun that would
-                 reach a new call stops at run_api.sh's y/N question (stdin is empty) and the page says to get a new estimate
+                 reach a new call stops at run_api.sh's y/N question (stdin is empty) and the page says to get a new estimate.
+                 With SAVED_REPLY_ONLY=1, "Finish from the saved reply" (webapp/savedrun.py), it can't reach one
     replay       python3 review_workorder.py <run> --replay-to <new folder>, then INTAKE_REUSE=1 REPLY=… REVIEW=1 RUN_DIR=…
                  bash run_api.sh … (free; for a run that can no longer be reviewed)
 
@@ -14,19 +15,18 @@ The short name (runs/<name>/) comes from the book's file name and is unique per 
 of another book gets "-2", "-3"… (02 M4). The Run Name is the label; any folder or job that already names it is refused.
 """
 
-import os, re, sys, json
-from lib import costs
-from . import config, jobs, books as BK, spend as SP
+import os, re, sys
+from lib import costs, damage, savedreply
+from lib.staffwords import PERSISTS, REPORT
+from . import config, jobs, books as BK, spend as SP, runmeta as RM
 
 RUN_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
 E = None
 
 
 def _load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    """The file's object; {} for anything else."""
+    return RM.record(p)
 
 
 def clean_stem(file):
@@ -42,11 +42,10 @@ def folder_shas(d, s=None):
     except OSError:
         return out, True
     for L in labels:
-        stop = _load(os.path.join(L, 'review_stop.json'))
         sha = (
-            ((_load(os.path.join(L, '_intake', 'intake.json')) or {}).get('original') or {}).get('sha256')
-            or ((_load(os.path.join(L, 'record.json')) or {}).get('document') or {}).get('sha256')
-            or (stop.get('sha256') if isinstance(stop, dict) else None)
+            RM.original(L)['sha256']
+            or RM.document(_load(os.path.join(L, 'record.json')))['sha256']
+            or RM.sha(RM.record(os.path.join(L, 'review_stop.json')).get('sha256'))
         )
         if not sha and s is not None:
             from . import runs as RN
@@ -82,7 +81,12 @@ def short_name(s, book, taken_jobs=None):
 
 
 def run_taken(s, R):
-    return os.path.exists(R) or any(j.get('dir') == os.path.abspath(R) for j in jobs.all_jobs(s['jobs']))
+    run = os.path.relpath(os.path.realpath(R), os.path.realpath(s['runs'])).replace(os.sep, '/')
+    return (
+        os.path.exists(R)
+        or any(j.get('dir') == os.path.abspath(R) for j in jobs.all_jobs(s['jobs']))
+        or jobs.names_run(s['jobs'], run)
+    )
 
 
 def check_untagged(s, setup, book):
@@ -90,7 +94,8 @@ def check_untagged(s, setup, book):
 
     if book.get('tagged') is False and not checks.untagged_ready(setup or []):
         raise ValueError(
-            "Text recognition (OCR) isn't set up on this computer, and this book needs it. Whoever looks after the app can install it."
+            "Text recognition (OCR) isn't set up on this computer, and this PDF requires it. It must be installed before the PDF can be processed. "
+            + REPORT
         )
 
 
@@ -107,10 +112,8 @@ def book_of_run(s, run):
     if p:
         sha, file = RN.own_sha(s, R), os.path.basename(p)
     else:
-        rec = _load(os.path.join(R, 'record.json')) or {}
-        o = (_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-        sha = (rec.get('document') or {}).get('sha256') or o.get('sha256')
-        file = (rec.get('document') or {}).get('file') or o.get('file')
+        doc, o = RM.document(_load(os.path.join(R, 'record.json'))), RM.original(R)
+        sha, file = doc['sha256'] or o['sha256'], doc['file'] or o['file']
         p = RN.find_original(s, sha, file) if sha else None
         if not p:
             return None
@@ -202,11 +205,10 @@ def start_estimate(s, setup, key, plain, from_run=None):
         except OSError:
             pass
         raise
-    if plain:
-        NM.set_run_name(s, f'{name}/{run_name}', plain)
     env = {'ESTIMATE': '1', 'ASK_LANG': '1'}  # D4: the OCR language is asked only when pages need OCR (webapp/lang.py)
     argv = ['bash', 'run_api.sh', path, name, run_name]
     try:
+        NM.set_run_name(s, f'{name}/{run_name}', plain)
         return jobs.create(
             s['jobs'],
             'estimate',
@@ -236,6 +238,8 @@ def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
     confirmed in the dialog, required at intake's CJK stop (review 10 F6); body: the request, with the pages to read again there (#227)."""
     from . import lang as LG
 
+    RM.refuse(R)
+    jobs.refuse_held(s['jobs'], run)
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
     LG.check_stop(q, lang, confirmed)
@@ -250,6 +254,8 @@ def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
             "This run wasn't started from the home page, so its settings aren't known here. Start a new run from the home page."
         )
     e = ej[-1]
+    if not e['argv']:
+        raise damage.Refused(damage.earlier_job())  # refused before the answer is written into the run's folder
     if q.get('stopped'):  # intake's CJK stop: some pages read again, the whole PDF, or the text kept (lang.py answer)
         a = LG.answer(s, R, q, lang, name, body, by, e.get('env_set') or {})
         env = {'ESTIMATE': '1', **a['env']}
@@ -361,6 +367,8 @@ def dict_estimate(s, run, R, body):
 
     if os.path.isfile(os.path.join(R, 'record.json')) or os.path.isfile(os.path.join(R, 'workorder.ai.json')):
         raise ValueError('This run has moved past the estimate step.')
+    RM.refuse(R)
+    jobs.refuse_held(s['jobs'], run)
     if any(j['run'] == run and j['status'] in jobs.ACTIVE for j in jobs.all_jobs(s['jobs'])):
         raise ValueError('A job is already running for this PDF. Wait for it to finish first.')
     scope_raw = str((body or {}).get('scope') or 'entries').strip().lower()
@@ -435,35 +443,63 @@ def retry_kind(R):
         return None
     if os.path.isfile(os.path.join(R, 'workorder.ai.json')):
         return 'apply'
-    run = _load(os.path.join(R, 'run.json')) or {}
-    if (run.get('figure_passes') or {}).get('state') == 'calling':
+    run = RM.record(os.path.join(R, 'run.json'))
+    if RM.part(run, 'figure_passes').get('state') == 'calling':
         return 'estimate'  # stopped during its figure requests (#63): run_api.sh logs them, and the estimate covers the missing ones
     if os.path.isfile(os.path.join(R, 'workorder.json')) and os.path.isfile(os.path.join(R, 'response.json')):
         return 'rerun'
     if (
         os.path.isfile(os.path.join(R, 'response.json'))
-        and (run.get('usage') or {}).get('cost_usd')
+        and RM.part(run, 'usage').get('cost_usd')
         and run.get('finish_reason') not in (None, 'length')
         and not run.get('error')
         and not run.get('response_from')
-        and not (run.get('estimate') or {}).get('passes')
+        and not RM.part(run, 'estimate').get('passes')
     ):
         return 'rerun'  # a planned book's figure requests would need new calls
     return 'estimate'
 
 
-def start_rerun(s, run, R):
-    """ "Try again" when a complete reply is saved: run_api.sh again, free (no AUTO, no ESTIMATE)."""
-    if retry_kind(R) != 'rerun':
-        raise ValueError('A new AI request is needed. Get a new estimate first.')
+def last_start(s, run):
+    """The job that a rerun takes its PDF and settings from, or None."""
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] in ('estimate', 'spend', 'rerun')]
-    if not ej:
+    return ej[-1] if ej else None
+
+
+def pdf_of(job):
+    """The PDF that a job of run_api.sh is started with, or None when it is no longer there."""
+    argv = job['argv'] if job else []
+    path = argv[2] if len(argv) > 2 and argv[1] == 'run_api.sh' else None
+    return path if path and os.path.isfile(path) else None
+
+
+def refuse_other_pdf(R, src, saved_only):
+    """ValueError when the AI's saved answers can't be used for the PDF of the rerun, as run_api.sh refuses it once it starts."""
+    if not src:
+        said = "This PDF's file is no longer in its place, so it can't be processed."
+    elif (savedreply.finish_other if saved_only else savedreply.other_pdf)(R, src):
+        said = "The AI's saved reply can't be used: it was made for another file than the one this PDF has now."
+    else:
+        return
+    raise ValueError(f'{said} {damage.NOTHING} To continue, {damage.NEW_RUN} {PERSISTS}')
+
+
+def start_rerun(s, run, R, saved_only=False):
+    """ "Try again" when a complete reply is saved: run_api.sh again, free (no AUTO, no ESTIMATE). saved_only: a part of what the PDF has cost can't be
+    read, so run_api.sh may send nothing at all (webapp/savedrun.py; jobs.refuse_busy asks lib/savedreply.py whether the reply is enough)."""
+    if not saved_only and retry_kind(R) != 'rerun':
+        raise ValueError('A new AI request is needed. Get a new estimate first.')
+    e = last_start(s, run)
+    if not e:
         raise ValueError("This run wasn't started from the home page, so its settings aren't known here.")
-    e = ej[-1]
+    if not saved_only or savedreply.ready(R):  # else jobs.create says what the reply lacks
+        refuse_other_pdf(R, pdf_of(e), saved_only)
     env = {
         k: v for k, v in (e.get('env_set') or {}).items() if k in ('OCR_LANG', 'REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES')
     }  # #121, review 06: the intake it was estimated on
     env['REVIEW'] = '1'  # every app run stops for review (D2), whatever an older job file says
+    if saved_only:
+        env[savedreply.NAME] = '1'
     keep = {k: e.get(k) for k in ('book_sha', 'book_name', 'book_file', 'run_name', 'ocr_name')}
     return jobs.create(
         s['jobs'],
@@ -473,7 +509,8 @@ def start_rerun(s, run, R):
         config.child_env(s, env),
         env_set=env,
         R=R,
-        what='Try again (the saved reply is reused)',
+        supersede_waiting=saved_only,  # a start left waiting by a restart: it can't be sent any more
+        what=damage.FINISH if saved_only else 'Try again (the saved reply is reused)',
         **keep,
     )
 

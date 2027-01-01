@@ -10,8 +10,8 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
 sys.path.insert(0, HERE)
-from lib import costs  # noqa: E402
-from webapp import batches as BT, jobs, books as BK  # noqa: E402
+from lib import booklist, costs  # noqa: E402
+from webapp import batches as BT, batchlist as BL, jobs, books as BK  # noqa: E402
 from test_webapp import setup, settings  # noqa: E402,F401
 from test_webapp_home import pdf_bytes  # noqa: E402
 from test_spend import run_folder  # noqa: E402
@@ -155,6 +155,8 @@ def test_state_and_test_mode_spend(two):
         'bash',
         'batch_api.sh',
         'bb',
+        '--list-sha256=' + BL.fingerprint(s, 'bb'),
+        '--pdfs-sha256=' + booklist.content_fingerprint(BT.list_path(s, 'bb')),
         BT.list_path(s, 'bb'),
     ]
 
@@ -545,14 +547,17 @@ def test_a_reviewed_pdf_is_not_counted_as_ready_to_review(two, tmp_path):
     )
 
 
-def test_the_batch_pages_cost_wording():
-    """The wording Patrick decided, in batch.js's source: the note under the button."""
+def test_the_batch_pages_cost_wording(two, tmp_path):
+    """The wording Patrick decided: the note under the button."""
     js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    for w in (
-        'esc(s.spend.advice)',
-        '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\\\' content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.',
-    ):
-        assert w in js, w
+    assert 'esc(s.spend.advice)' in js
+    s = settings(two)
+    ready_batch(two, s)
+    said = (
+        '"Start remediation" sends every PDF to the AI service. "Expected Cost" is based on the PDFs\' content and may vary. "Max Estimated Cost" is '
+        'the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'
+    )
+    assert f'<p class="pp-note">{said}</p>' in body(tmp_path, BT.state(s, 'bb'))
     assert 'usually $' not in js and '(usually' not in js  # no batch range on a page
 
 
@@ -593,6 +598,7 @@ def test_the_batch_counts_every_pdf_and_the_trash_as_spent(two):
         'expected_usd': None,
         'spent_usd': pytest.approx(0.7),
         'retry_usd': 0,
+        'max_usd': 0.61,  # what is held for it beside other jobs: its limit without what was spent before
     }
 
 
@@ -917,17 +923,24 @@ def test_the_trash_line_counts_only_the_pdfs_still_there(two, tmp_path):
     (B / 'trashed.json').write_text(json.dumps([{'name': names[0], 'cost_usd': 0.2}]))
     assert BT.state(s, 'bb')['trashed'] == {'n': 0, 'cost_usd': 0}
     sh = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read()
-    assert 'tr = costs.still_trashed(B)' in sh
+    assert 'tr := costs.trash_line(B, bool(shown))' in sh and costs.trash_line(str(B), True) == ''
 
 
-def test_the_credit_line_names_the_app_administrator():
-    js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "'The app administrator can add credit.'" in js and "'Whoever looks after the app can add credit.'" not in js
+def test_the_credit_line_says_what_to_do_and_names_no_person():
+    from lib.staffwords import ADD_CREDIT
+
+    for name in ('batch.js', 'panel.js'):
+        js = open(os.path.join(HERE, 'webapp', name), encoding='utf-8').read()
+        assert ADD_CREDIT in js and 'administrator' not in js and 'looks after' not in js, name
 
 
-def test_the_trash_line_has_no_clause_with_nothing_above_it():
-    js = open(os.path.join(HERE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "(T.spent_usd ? ', counted in the cost above' : '')" in js
+def test_the_trash_line_has_no_clause_with_nothing_above_it(two, tmp_path):
+    s = settings(two)
+    ready_batch(two, s)
+    st = {**BT.state(s, 'bb'), 'trashed': {'n': 1, 'cost_usd': 0}}
+    assert '1 PDF moved to the Trash (AI cost $0.00)<' in body(tmp_path, st)
+    st['totals']['spent_usd'] = 0.5
+    assert '1 PDF moved to the Trash (AI cost $0.00, counted in the cost above)<' in body(tmp_path, st)
 
 
 def test_the_terminals_batch_lines_have_the_decided_names():
@@ -1101,6 +1114,39 @@ def test_the_dashboard_lists_each_edited_copy_with_its_state(setup, finished_two
         ('gone', 'removed', 'its folder is no longer there', None),
     ]
     assert rows['high']['edited'] == []
+
+
+@pytest.mark.parametrize(
+    'decisions,shown',
+    [
+        ({'count': 30, 'added': 3}, 27),
+        ({'count': 30}, 30),
+        ({'count': 30, 'added': None}, 30),
+        ({'count': 3, 'added': 3}, 0),
+        ({'count': 0}, 0),
+    ],
+)
+def test_the_dashboard_counts_the_ais_decisions_as_the_pdfs_report_does(
+    setup, finished_two, monkeypatch, decisions, shown
+):
+    """What a reviewer added is no AI decision: the report leaves it out of its count, and so does the dashboard."""
+    import report_html
+
+    real = report_html.glance_of
+    monkeypatch.setattr(report_html, 'glance_of', lambda R, rec: {**real(R, rec), 'ai_decisions': decisions})
+    monkeypatch.setattr(BT, '_DASH', {})
+    rows = BT.dashboard(settings(setup), 'fb', finished_two, al=[])
+    assert [r['result']['ai'] for r in rows] == [shown] * 2 == [report_html.G.ai_count(decisions)] * 2
+
+
+def test_the_app_never_reads_the_raw_count_of_decisions():
+    import glob
+    import re
+
+    for path in glob.glob(os.path.join(HERE, 'webapp', '*')):
+        if path.endswith(('.py', '.js')):
+            text = open(path, encoding='utf-8').read()
+            assert not re.search(r'ai_decisions\b.{0,25}\bcount\b', text), path
 
 
 def test_the_dashboard_offers_a_new_run_only_when_its_pdf_can_be_found(setup, finished_two):

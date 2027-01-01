@@ -23,6 +23,7 @@
    "figure: old alt text taken out of its spoken text": 7,
    "figure: whole page wrapped as one Figure": 1,
    "heading: a label or subtitle joined to its title": 17,
+   "heading: missing space added where two of its lines meet (spoken text)": 17,
    "hyphens: word joined across a line end (spoken text)": 1562,
    "language: ja Span": 166,
    "language: ja on existing Span": 1,
@@ -135,7 +136,7 @@
    "P": 1876,
    "Reference": 34,
    "Sect": 5,
-   "Span": 4410,
+   "Span": 4427,
    "TOC": 1,
    "TOCI": 34
   },

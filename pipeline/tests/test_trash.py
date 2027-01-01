@@ -7,6 +7,8 @@ so and refuses "Review again" in plain words. No book, no model.
 """
 
 import io, os, re, sys, json, errno, shutil
+from pathlib import Path
+
 import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/
@@ -280,6 +282,7 @@ def test_a_pdf_an_estimate_is_reading_is_refused(setup):
     p = TR.plan_pdf(s, b['key'])
     assert [r['name'] for r in p['runs']] == ['B1'] and 'waiting to start' in p['refused']
     jobs.update(s['jobs'], j['id'], status='done')
+    (setup / 'runs' / 'other' / 'x').mkdir(parents=True)
     jobs.create(
         s['jobs'],
         'estimate',
@@ -339,11 +342,13 @@ def test_a_partial_move_refused_under_the_locks_moves_nothing(setup, monkeypatch
     assert [b['name'] for b in json.load(open(BT.meta_path(s, 'Spring')))['books']] == ['a', 'b', 'c']
 
 
-def test_a_partial_move_that_errors_halfway_forgets_what_it_moved(setup, monkeypatch):
-    """Review 10 H1: an error after the first PDF moved: that PDF is out of the batch (book list, record,
-    trashed.json, the log), so "Get new estimates for the unfinished PDFs" never queues it."""
+def test_a_partial_move_that_errors_halfway_moves_nothing(setup, monkeypatch):
+    """An error after the first PDF moved: its folder comes back, so the batch, its records and its costs are as they were, and nothing is in
+    the Trash that the batch still lists (review 10 H1)."""
     s = S(setup)
     B = batch(setup, s)
+    jobs_done(s)
+    before, recs = tree(B), records(s, 'Spring')
     real, n = TR._rename, []
 
     def failing(s_, src, base):
@@ -353,38 +358,30 @@ def test_a_partial_move_that_errors_halfway_forgets_what_it_moved(setup, monkeyp
         return real(s_, src, base)
 
     monkeypatch.setattr(TR, '_rename', failing)
-    with pytest.raises(OSError):
+    with pytest.raises(
+        TR.Refused, match=r"^The files couldn't be moved to the Trash\. Nothing was moved\. Try again\. "
+    ):
         TR.move_batch(s, 'Spring', ['a', 'c'])
-    assert (setup / 'Trash' / 'batch - Spring - a').is_dir() and (B / 'c').is_dir()
-    assert _listed(s) == ['b', 'c'] and [b['name'] for b in json.load(open(BT.meta_path(s, 'Spring')))['books']] == [
-        'b',
-        'c',
-    ]
-    assert [x['name'] for x in json.load(open(B / 'trashed.json'))] == ['a']
-    assert json.load(open(os.path.join(s['jobs'], 'trash-log.json')))[-1]['pdf'] == 'a'
-    for j in jobs.all_jobs(s['jobs']):
-        if j['kind'] == 'summary':
-            jobs.update(s['jobs'], j['id'], status='done')  # as the dispatcher would run it
-    assert all(j['run'] != 'batches/Spring/a' for j in BT.again(s, 'Spring'))
+    assert tree(B) == before and records(s, 'Spring') == recs and _listed(s) == ['a', 'b', 'c']
+    assert in_trash(setup) == [] and not os.path.exists(os.path.join(s['jobs'], 'trash-log.json'))
+    assert not jobs.busy(s['jobs'], 'batches/Spring', str(B))
 
 
 def test_a_job_queued_during_the_moves_skips_only_the_summary(setup, monkeypatch):
-    """Review 12 N3: a job queued for the batch between the check under the locks and the end of the moves makes the
+    """Review 12 N3: a job queued for the batch right after the move is written down (it waits until then) makes the
     summary job refuse; the move still completes, is logged, and the batch's lists are right."""
     s = S(setup)
     B = batch(setup, s)
     for j in jobs.all_jobs(s['jobs']):
         if j['kind'] == 'summary':
             jobs.update(s['jobs'], j['id'], status='done')
-    real = TR._rename
+    real = BT.summary_again
 
-    def queue_then_rename(s_, src, base):
-        r = real(s_, src, base)
-        if not jobs.busy(s['jobs'], 'batches/Spring', str(B)):
-            jobs.create(s['jobs'], 'review', 'batches/Spring/b', ['true'], {}, counted=False, R=str(B / 'b'))
-        return r
+    def queue_then_summary(*args):
+        jobs.create(s['jobs'], 'review', 'batches/Spring/b', ['true'], {}, counted=False, R=str(B / 'b'))
+        return real(*args)
 
-    monkeypatch.setattr(TR, '_rename', queue_then_rename)
+    monkeypatch.setattr(BT, 'summary_again', queue_then_summary)
     r = TR.move_batch(s, 'Spring', ['a', 'c'])
     assert r['moved'] == ['a', 'c'] and _listed(s) == ['b']
     assert [x['pdf'] for x in json.load(open(os.path.join(s['jobs'], 'trash-log.json')))[-2:]] == ['a', 'c']
@@ -652,6 +649,12 @@ def test_chosen_pdfs_of_a_batch_are_put_back_with_the_batchs_records(setup):
     s = S(setup)
     B = batch(setup, s)
     jobs_done(s)
+    kept, books = (
+        setup / 'c.pdf',
+        Path(BT.list_path(s, 'Spring')),
+    )  # an older batch: its PDF was read where it was uploaded
+    shutil.copy(next((B / 'c' / 'source').glob('*.pdf')), kept)
+    books.write_text(re.sub(r'(?m)^c .*$', f'c {kept}', books.read_text()))
     shutil.rmtree(B / 'c')  # c had no folder: the move only took it out of the batch
     meta = json.load(open(BT.meta_path(s, 'Spring')))
     meta['langs'] = {'b': 'jpn+eng', 'c': 'kor+eng'}
@@ -812,14 +815,16 @@ def test_several_uploaded_pdfs_stay_together_when_a_step_fails(setup, monkeypatc
 
     with monkeypatch.context() as m:
         m.setattr(TR, '_rename', second_fails(TR._rename, []))  # a.pdf, a.json, then b.pdf fails
-        with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'):
+        with pytest.raises(
+            TR.Refused, match=r"^The files couldn't be moved to the Trash\. Nothing was moved\. Try again\. "
+        ):
             TR.move_pdfs(s, ks)
     assert tree(setup / 'uploads') == ups and in_trash(setup) == []
     mid = TR.move_pdfs(s, ks)['id']
     trash, log = tree(setup / 'Trash'), the_log(s)
     with monkeypatch.context() as m:
         m.setattr(TR, '_rename_back', second_fails(TR._rename_back, [0]))  # a.pdf, then b.pdf fails
-        with pytest.raises(TR.Refused, match=r"couldn't be recovered \(OSError\)"):
+        with pytest.raises(TR.Refused, match=r"^The files couldn't be recovered\. Nothing was changed\. Try again\. "):
             TR.put_back(s, mid)
     assert tree(setup / 'uploads') == {} and tree(setup / 'Trash') == trash and the_log(s) == log
     shutil.copyfile(setup / 'Trash' / 'b.pdf', setup / 'uploads' / 'again.pdf')
@@ -852,9 +857,12 @@ def test_several_uploaded_pdfs_stay_in_the_list_when_the_log_cannot_be_written(s
         return Full(open(p, 'wb'), **k) if mode == 'w' and 'trash-log.json' in str(p) else open(p, mode, **k)
 
     with monkeypatch.context() as m:
-        m.setattr(TR, 'open', full, raising=False)
-        with pytest.raises(TR.Refused, match=r'failed \(OSError\), so nothing was moved'):
+        m.setattr(TR.AON, 'open', full, raising=False)
+        with pytest.raises(TR.Refused) as x:
             TR.move_pdfs(s, ks)
+    assert str(x.value).startswith(
+        "The files couldn't be moved to the Trash because the disk is full. Nothing was moved. Make some space on this computer, then try again. "
+    )
     assert tree(setup / 'uploads') == ups and tree(setup / 'Trash') == trash and the_log(s) == log and TR.count(s) == 1
     mid = TR.move_pdfs(s, ks)['id']  # room again: the same move works
     assert [e['file'] for e in the_log(s) if e['move'] == mid] == ['a.pdf', 'b.pdf', 'c.pdf']
@@ -869,7 +877,7 @@ def test_uploaded_pdfs_moved_and_logged_stay_moved_when_their_sha256_cannot_be_k
         raise OSError(errno.ENOSPC, 'disk full')
 
     with monkeypatch.context() as m:
-        m.setattr(BK, '_seed', full)
+        m.setattr(BK, '_save', full)
         mid = TR.move_pdfs(s, ks)['id']
     assert len(the_log(s)) == 2 and BK.listing(s) == []
     TR.put_back(s, mid)
@@ -957,7 +965,7 @@ def test_a_put_back_that_fails_halfway_returns_everything_to_the_trash(setup, mo
         return real(src, dst)
 
     monkeypatch.setattr(TR, '_rename_back', failing)
-    with pytest.raises(TR.Refused, match=r"couldn't be recovered \(OSError\)"):
+    with pytest.raises(TR.Refused, match=r"^The files couldn't be recovered\. Nothing was changed\. Try again\. "):
         TR.put_back(s, r['id'])
     assert tree(B) == before and records(s, 'Spring') == recs and tree(setup / 'Trash') == trash and the_log(s) == log
 

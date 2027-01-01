@@ -6,13 +6,15 @@ do, and the buttons. A new paid step adds rows, not branches.
     explain(s, R, job) → {code, step, headline, heading (as the card shows it), meaning, todo, next: [estimate | retry | dismiss], details} or None
 
 The headline, meaning and todo never quote a tool's words (03 §9): those, and any command, are only in "Details", for
-whoever looks after the app, with the step, the exit code, the tool's own error line, the record that holds it, and where
+the app's developers, with the step, the exit code, the tool's own error line, the record that holds it, and where
 the full log is. No other log lines. Steps come from run_api.sh's own "▶ N/5 …" lines; intake's stops from
 _intake/intake.json (status and summary); the AI call's from run.json (error, finish_reason) and its log line.
 """
 
 import os, re, json
-from . import jobs
+from . import jobs, runmeta as RM
+from lib import costread, damage
+from lib.staffwords import ADD_CREDIT, CHARGES, PERSISTS, REPORT
 
 
 def _load(p):
@@ -80,10 +82,20 @@ def stop_step(text):
     return step
 
 
-def stop_reason(text):
+def stop_reason(text, kind=None):
     """A failed job in one sentence, from its log alone: "It stopped at the AI request: the saved reply doesn't fit this PDF." None when the
-    log names no step."""
+    log names no step. Where the page has no card of its own for a changed PDF (a hand edit's check, and `kind` ocr-lang), the next step is here too."""
+    if refused := refusal(text):
+        code, said, steps = refused[0], refused[5], refused[6]
+        return (
+            f'{said} {steps}'
+            if code in ('P7', 'P8', 'P10', 'P11', 'P13e', 'P13q', 'P14')
+            or (kind == 'ocr-lang' and code in ('P1', 'P6', 'P13'))
+            else said
+        )
     at = STOPPED_AT.get(stop_step(text))
+    if kind == 'review' and stop_step(text) == 'review':  # review/prepared.py was ended before it could say why
+        return f'It stopped {at}. To continue, select "Open the review page" again. {PERSISTS}'
     return (
         None if not at else f'It stopped {at}: {REPLY_MISFIT}.' if REPLY_REFUSED.search(text) else f'It stopped {at}.'
     )
@@ -96,8 +108,8 @@ def context(s, R, job, log=None):
         text = jobs.read_log(s['jobs'], job['id'], 0, 4 * 1024 * 1024)[0] if job else ''
     started = [m.group(1) for m in re.finditer(r'^▶ (.+?)\s*$', text, re.M)]
     step = stop_step(text)
-    intake = _load(os.path.join(R, '_intake', 'intake.json')) or {}
-    run = _load(os.path.join(R, 'run.json')) or {}
+    intake = RM.intake(R)
+    run = RM.record(os.path.join(R, 'run.json'))
     env = (job or {}).get('env_set') or {}
     return {
         'job': job or {},
@@ -158,12 +170,281 @@ def at(step, pred):
     return lambda c: c['step'] == step and pred(c)
 
 
-WHOEVER = 'Whoever looks after the app can check it: "Details" says what happened.'
+REFUSED = r'^(?:refused(?: before any AI request)?|stopped|could not start): '
+
+
+def ended_with(text, pat):
+    """Whether a refusal whose line holds pat ended the run: a step that goes on without the AI's answer prints one too, and the run continues."""
+    found = [m for m in re.finditer(REFUSED + r'.*$', text, re.M) if re.search(pat, m.group())]
+    rest = text[found[-1].end() :] if found else ''
+    return bool(found) and not re.search(r'^▶ |goes on without them', rest, re.M)
+
+
+def refused_with(pat):
+    return lambda c: c['status'] == 'failed' and ended_with(c['text'], pat)
+
+
+COSTS_DAMAGED = r'The saved cost records? of .* (?:is|are) damaged: '
+COSTS_REFUSED = refused_with(COSTS_DAMAGED)
+
+REPORT_IT = f'{REPORT} "Details" says what happened.'
 
 # ------------------------------------------------------------------ the table, in the order rows are tried (first match wins)
 # (code, step, matcher, (source file, pinned text) or None, headline, meaning, todo, next buttons, details' command or None)
 RETRY_TODO = 'Select "Get a new estimate", then "Ask the AI again", or select "Review without the missing suggestions".'
+# the AI's check of a hand edit (webapp/spend.py says the first at the click too)
+EDITED_PDF = damage.Message(
+    "The edited PDF isn't the one that was brought back.",
+    'The edited PDF of this run was changed or moved after it was brought back. Nothing was sent to the AI service.',
+    f'To continue, open the run that it was made from, select "Bring back an edited PDF", and choose your edited PDF again. {PERSISTS}',
+)
+OTHER_REQUEST = damage.Message(
+    "The request isn't the one that was approved.",
+    'What would be sent to the AI service changed after the cost was approved. Nothing was sent.',
+    f'To continue, select "Get a new estimate", then start the request again. {PERSISTS}',
+)
+# a paid step whose turn came, when it no longer fitted beside the other waiting and running ones (webapp/sharedmoney.py)
+OVER_BATCH = r"left within the batch's limit of"
+OVER_CREDIT = r'of credit left beside the other jobs'
+AMOUNT_UNREAD = r"approved amount.* can't be read"
+NOT_ENOUGH = 'The credit left is no longer enough for this step together with the others that are waiting or running. Nothing was sent to the AI service.'
+NO_AMOUNT = "The approved amount of an AI request couldn't be read, so the app couldn't check the limits. Nothing was sent to the AI service."
+
+
+# a file that changed between two requests of a step (lib/sendcheck.py Gate): what was sent before it stays
+NO_MORE = r'no more AI requests are sent'
+NO_MORE_LINE = ('lib/sendcheck.py', 'stopped: no more AI requests are sent.')
+KEPT = 'The AI requests sent before that are kept with their cost, and no more were sent.'
+# lib/booklist.py usable(). The app removes these characters from an uploaded file's name (webapp/books.py clean_upload_name)
+UNUSABLE_NAME = r"a batch can't use a file name, folder name or short name with"
+A_NAME = damage.Message(
+    "A PDF has a name that a batch can't use.",
+    f'The name of a PDF in this batch, or of its folder, has a tab, a line break or another invisible character. {damage.NOTHING}',
+    f"To continue, upload the batch's PDFs again and start a new batch. {damage.CHARGED_AGAIN} {PERSISTS}",
+)
+
+
+def _retry_job(pat):
+    return lambda c: c['job'].get('kind') == 'ai-retry' and refused_with(pat)(c)
+
+
 ROWS = [
+    # --- a check that ended the run between two AI requests. Before the checks below, whose words the same line holds
+    (
+        'P13e',
+        'start',
+        refused_with(NO_MORE + r'.*the edited PDF (?:changed after|is no longer in its place)'),
+        NO_MORE_LINE,
+        'The edited PDF changed during this step.',
+        f'The edited PDF of this run was changed or moved while the AI was being asked. {KEPT}',
+        EDITED_PDF.steps,
+        [],
+        None,
+    ),
+    (
+        'P13q',
+        'start',
+        refused_with(NO_MORE + r'.*changed after the cost was approved'),
+        NO_MORE_LINE,
+        'The request changed during this step.',
+        f'What would be sent to the AI service changed while the AI was being asked. {KEPT}',
+        OTHER_REQUEST.steps,
+        [],
+        None,
+    ),
+    (
+        'P13c',
+        'start',
+        refused_with(NO_MORE + '.*' + COSTS_DAMAGED),
+        NO_MORE_LINE,
+        "The saved costs couldn't be read.",
+        f"A saved cost record was damaged while the AI was being asked, so the cost limits couldn't be checked. {KEPT}",
+        f'Select "Get a new estimate". {PERSISTS}',
+        ['estimate'],
+        None,
+    ),
+    (
+        'P13',
+        'start',
+        refused_with(NO_MORE),
+        NO_MORE_LINE,
+        'The PDF changed during this step.',
+        f'The file of this PDF was replaced or moved while the AI was being asked. {KEPT}',
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    # --- a check that ended the run before anything was sent (run_api.sh, batch_api.sh, lib/sendcheck.py, and the app's own right before the start)
+    (
+        'P14',
+        'start',
+        refused_with(UNUSABLE_NAME),
+        ('lib/booklist.py', "a batch can't use a file name, folder name or short name with"),
+        *A_NAME,
+        [],
+        None,
+    ),
+    (
+        'P1',
+        'start',
+        refused_with(r'changed after it was approved'),
+        ('lib/sendcheck.py', 'changed after it was approved'),
+        "The PDF isn't the one that was approved.",
+        'The file of this PDF was replaced after the start was approved. Nothing was sent to the AI service for the new file.',
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P7',
+        'start',
+        refused_with(r'the edited PDF (?:changed after|is no longer in its place)'),
+        ('lib/sendcheck.py', 'the edited PDF '),
+        *EDITED_PDF,
+        [],
+        None,
+    ),
+    (
+        'P8',
+        'start',
+        refused_with(r'changed after the cost was approved'),
+        ('lib/sendcheck.py', 'changed after the cost was approved'),
+        *OTHER_REQUEST,
+        [],
+        None,
+    ),
+    (
+        'P6',
+        'start',
+        refused_with(r': no such PDF: '),
+        ('webapp/stillapproved.py', 'no such PDF: '),
+        "The PDF's file couldn't be found.",
+        'The PDF this run was started from is no longer in its place. Nothing was sent to the AI service.',
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P2',
+        'start',
+        refused_with(r'answers for one file are never used for another|work order was written for a different file'),
+        ('lib/savedreply.py', "The AI's answers for one file are never used for another."),
+        "The AI's saved answers are for another file.",
+        "This run's PDF isn't the one that the saved answers were made for, or the run doesn't say which one it was. Nothing was sent to the AI service.",
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P3',
+        'start',
+        refused_with(r"can't be finished from"),
+        ('lib/savedreply.py', "so this PDF can't be finished from a saved reply"),
+        "This PDF can't be finished from the AI's saved reply.",
+        "The saved reply is incomplete or can't be used. Nothing was sent to the AI service.",
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P4',
+        'start',
+        refused_with(r"can't be kept"),
+        ('lib/costread.py', "a damaged file of costs can't be kept under another name"),
+        "The PDF's saved cost record couldn't be copied.",
+        'The app keeps a copy of a damaged cost record before it goes on. Nothing was sent or changed.',
+        f'Select "Try again". {PERSISTS}',
+        ['retry'],
+        None,
+    ),
+    (
+        'P12',
+        'review',
+        refused_with(r'the record of the language suggestions is damaged'),
+        ('lib/langrecord.py', 'the record of the language suggestions is damaged'),
+        "The review page can't be opened.",
+        "Both saved records of this PDF's language step are damaged, so the app can't tell whether any word forms were left out. Nothing was changed.",
+        f'To continue, {damage.NEW_RUN} {PERSISTS}',
+        [],
+        None,
+    ),
+    (
+        'P9',
+        'retry',
+        refused_with(OVER_BATCH),
+        ('webapp/sharedmoney.py', "left within the batch's limit of "),
+        'The batch limit has no room for this step.',
+        "What is left of the batch's limit is less than this step could cost. Nothing was sent to the AI service.",
+        'Raise the limit on the Settings page, then select "Ask the AI again". You can also select "Review without the missing suggestions".',
+        [],
+        None,
+    ),
+    (
+        'P10r',
+        'retry',
+        _retry_job(OVER_CREDIT),
+        ('webapp/sharedmoney.py', 'of credit left beside the other jobs'),
+        "There isn't enough credit for this step.",
+        NOT_ENOUGH,
+        f'{ADD_CREDIT} Then select "Ask the AI again". You can also select "Review without the missing suggestions".',
+        [],
+        None,
+    ),
+    (
+        'P10',
+        'start',
+        refused_with(OVER_CREDIT),
+        ('webapp/sharedmoney.py', 'of credit left beside the other jobs'),
+        "There isn't enough credit for this step.",
+        NOT_ENOUGH,
+        f'{ADD_CREDIT} Then select "Get a new estimate".',
+        ['estimate'],
+        None,
+    ),
+    (
+        'P11r',
+        'retry',
+        _retry_job(AMOUNT_UNREAD),
+        ('webapp/sharedmoney.py', "approved amount can't be read"),
+        "An approved amount couldn't be read.",
+        NO_AMOUNT,
+        RETRY_TODO,
+        [],
+        None,
+    ),
+    (
+        'P11',
+        'start',
+        refused_with(AMOUNT_UNREAD),
+        ('webapp/sharedmoney.py', "approved amount can't be read"),
+        "An approved amount couldn't be read.",
+        NO_AMOUNT,
+        f'Select "Get a new estimate". {PERSISTS}',
+        ['estimate'],
+        None,
+    ),
+    (
+        'P5r',
+        'retry',
+        lambda c: str(c['job'].get('kind')).startswith('ai-retry') and COSTS_REFUSED(c),
+        ('lib/damage.py', 'The saved cost record of this PDF is damaged: '),
+        "The saved costs couldn't be read.",
+        "A saved cost record was damaged when this step started, so the cost limits couldn't be checked. Nothing was sent to the AI service.",
+        RETRY_TODO,
+        [],
+        None,
+    ),
+    (
+        'P5',
+        'start',
+        lambda c: COSTS_REFUSED(c),
+        ('lib/damage.py', 'The saved cost record of this PDF is damaged: '),
+        "The saved costs couldn't be read.",
+        "A saved cost record was damaged when this step started, so the cost limits couldn't be checked. Nothing was sent to the AI service.",
+        f'Select "Get a new estimate". {PERSISTS}',
+        ['estimate'],
+        None,
+    ),
     # --- #151: "Ask the AI again" and its estimate, on a run held at its review stop (the card's own buttons, no `next`)
     (
         'R2',
@@ -195,7 +476,7 @@ ROWS = [
         None,
         "The new estimate couldn't be made.",
         'Nothing was sent to the AI service.',
-        'Select "Get a new estimate" to try again. If it stops again, whoever looks after the app can check it.',
+        f'Select "Get a new estimate" to try again. {PERSISTS}',
         [],
         None,
     ),
@@ -206,7 +487,7 @@ ROWS = [
         lambda c: c['status'] == 'interrupted' and _rerun(c['R']),
         None,  # one source for "costs nothing" (05 M3)
         'The run stopped before it finished.',
-        "The computer restarted or the run was stopped. The AI's reply is saved, so going on costs nothing.",
+        "The computer restarted or the run was stopped. The AI's reply is saved, so continuing costs nothing.",
         'Select "Try again": the saved reply is used again.',
         ['retry'],
         None,
@@ -218,7 +499,7 @@ ROWS = [
         None,
         'The run stopped during the AI request.',
         "The computer restarted or the run was stopped while the AI request was being made. It isn't known whether the request was charged.",
-        'Whoever looks after the app can check the AI service\'s activity page. To go on, get a new estimate, then select "Start remediation" again.',
+        f'{CHARGES} To continue, select "Get a new estimate", then "Start remediation" again.',
         ['estimate'],
         None,
     ),
@@ -241,14 +522,16 @@ ROWS = [
         ('run_api.sh', '$v must be a number of dollars'),
         "The app sent a cost limit the run couldn't read.",
         'Nothing was sent to the AI service.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
     (
         'B1',
         'start',
-        has('no such PDF: '),
+        lambda c: re.search(
+            r'^(?!stopped: ).*no such PDF: ', c['text'], re.M
+        ),  # not NO_MORE's line, after which a run can go on
         ('run_api.sh', 'no such PDF: '),
         "The book's file couldn't be found.",
         'The PDF this run was started from is no longer where it was. Nothing was sent.',
@@ -263,7 +546,7 @@ ROWS = [
         ('run_api.sh', 'veraPDF is needed for the WCAG checks'),
         "The app's tools are not set up.",
         'A tool every run needs is missing. Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -388,7 +671,7 @@ ROWS = [
         ('intake.py', 'text layer unusable'),
         "The PDF's text doesn't match what's printed on its pages.",
         'Its hidden text layer is too far from the printed words to use. Nothing was sent to the AI service.',
-        'A person compares a few pages with the original and decides. Whoever looks after the app can also run the book with every page recognized again (the command is in "Details").',
+        'A person compares a few pages with the original and decides. The PDF can also be run outside the app with every page recognized again (the command is in "Details").',
         [],
         'FORCE_OCR=1 OCR_LANG=<language> bash run_api.sh <the book> <name> <run name>',
     ),
@@ -443,7 +726,7 @@ ROWS = [
         ('intake.py', 'OCRmyPDF 17 or later is needed'),
         'A tool the app needs for OCR is missing.',
         "Text recognition or tagging can't run on this computer. Nothing was sent.",
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -454,7 +737,7 @@ ROWS = [
         ('intake.py', 'changed pages it should not have'),
         'A safety check stopped the run.',
         'A step would have changed how the pages look or read, so nothing was kept and nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -465,7 +748,8 @@ ROWS = [
         ('intake.py', 'the auto-tagger ran out of memory'),  # #129
         "This book is too long for the tagging tool's memory.",
         'Tagging stopped because the tool ran out of memory on this book. Nothing was sent to the AI service.',
-        'Select "Try again" when no other long book is being processed. If it stops again, whoever looks after the app can give the tagging tool more memory (the setting is in "Details").',
+        'Select "Try again" when no other long book is being processed. The tagging tool can also be given more memory outside the app (the setting is in "Details"). '
+        + PERSISTS,
         ['retry'],
         'JAVA_TOOL_OPTIONS=-Xmx10g bash run_api.sh <the book> <name> <run name>',
     ),
@@ -476,7 +760,7 @@ ROWS = [
         ('intake.py', 'auto-tagging failed: '),
         'Text recognition or tagging failed.',
         'A tool stopped while reading or tagging the PDF. Nothing was sent to the AI service.',
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -487,7 +771,7 @@ ROWS = [
         None,
         'The run stopped with an error while reading the PDF.',
         'Nothing was sent to the AI service.',
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -499,7 +783,7 @@ ROWS = [
         ('audit.py', 'untagged PDF: this pipeline repairs an existing tag tree'),
         'This PDF has no tags to repair.',
         'The run was made without its intake step. Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -510,7 +794,7 @@ ROWS = [
         None,
         'The run stopped with an error while checking the PDF.',
         'Nothing was sent to the AI service.',
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -522,7 +806,7 @@ ROWS = [
         ('decide.py', 'even when reduced'),
         "The request to the AI couldn't be built.",
         'Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -533,7 +817,7 @@ ROWS = [
         ('decide.py', 'the previous attempt was already cut off at that length'),
         "The AI's answer was cut off at the longest length this AI model can write.",
         'Another attempt would be cut off too. Its cost is kept on record.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -547,7 +831,7 @@ ROWS = [
         ('decide.py', 'refusing: the request needs about'),
         "The AI model can't take this PDF.",
         'The PDF is too large for the model, or the model is not available. Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -572,7 +856,7 @@ ROWS = [
         None,
         'The cost estimate stopped with an error.',
         'Nothing was sent to the AI service.',
-        'Select "Get a new estimate". If it stops again, whoever looks after the app can check it.',
+        f'Select "Get a new estimate" to try again. {PERSISTS}',
         ['estimate'],
         None,
     ),
@@ -623,7 +907,7 @@ ROWS = [
         ('decide.py', 'credit available, this run could cost up to'),
         "There isn't enough credit, so nothing was sent.",
         "The AI service's credit is lower than the most this run could cost.",
-        'Whoever looks after the app adds credit; then select "Get a new estimate".',
+        f'{ADD_CREDIT} Then select "Get a new estimate".',
         ['estimate'],
         None,
     ),
@@ -634,7 +918,7 @@ ROWS = [
         ('decide.py', 'no OPENROUTER_API_KEY: put it in'),
         'The app has no key for the AI service.',
         'Nothing was sent.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -646,7 +930,7 @@ ROWS = [
         ('decide.py', 'accepts our "don\'t keep or train on the data" setting'),
         'The AI service refused the request.',
         'Nothing was charged.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -669,7 +953,7 @@ ROWS = [
         ('decide.py', "run['error'] = {'code': 'timeout', 'message': f'{why}; any charge is not known'}"),
         'The connection to the AI service was lost during the request.',
         "It isn't known whether the request was charged. The most it could cost counts toward this PDF's limit.",
-        'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a new estimate" and "Start remediation".',
+        f'{CHARGES} To continue, select "Get a new estimate", then "Start remediation".',
         ['estimate'],
         None,
     ),
@@ -702,7 +986,7 @@ ROWS = [
         ('decide.py', "run['error'] = {'code': code, 'message': (message or '')[:500]}"),
         'The AI service refused or failed the request.',
         'Whether anything was charged is in "Details".',
-        'Whoever looks after the app can check it ("Details"); then select "Get a new estimate".',
+        f'"Details" says what happened. Select "Get a new estimate" to try again. {PERSISTS}',
         ['estimate'],
         None,
     ),
@@ -716,7 +1000,7 @@ ROWS = [
         None,  # a later request, or a log from before F7c
         'The connection to the AI service was lost during the request.',
         "It isn't known whether the request was charged.",
-        'Whoever looks after the app can check the AI service\'s activity page. Then select "Get a new estimate" and "Start remediation".',
+        f'{CHARGES} To continue, select "Get a new estimate", then "Start remediation".',
         ['estimate'],
         None,
     ),
@@ -730,7 +1014,7 @@ ROWS = [
         ('decide.py', 'Another attempt would be cut off too'),
         "The AI's answer was cut off at the longest length this AI model can write.",
         'Another attempt would be cut off too. Its cost is kept on record.',
-        WHOEVER,
+        REPORT_IT,
         [],
         None,
     ),
@@ -764,7 +1048,7 @@ ROWS = [
         None,
         'The AI request stopped with an error.',
         'Whether anything was charged is in "Details" if the service reported it.',
-        WHOEVER + ' Then select "Try again".',
+        f'"Details" says what happened. Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -775,7 +1059,7 @@ ROWS = [
         lambda c: c['step'] == 'review',
         None,
         "The review page couldn't be prepared.",
-        "The AI's reply is saved, so going on costs nothing.",
+        "The AI's reply is saved, so continuing costs nothing.",
         'Select "Try again".',
         ['retry'],
         None,
@@ -798,8 +1082,8 @@ ROWS = [
         lambda c: c['step'] == 'apply',
         None,
         'The run stopped while applying the decisions, checking the result or writing the report.',
-        "The AI's reply is saved, so going on costs nothing.",
-        'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        "The AI's reply is saved, so continuing costs nothing.",
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
@@ -811,11 +1095,21 @@ ROWS = [
         ('webapp/jobrun.py', "log.write(f'could not start: {e}\\n'.encode())"),
         "The app couldn't start this step.",
         'Nothing was sent.',
-        'Select "Try again". If it happens again, whoever looks after the app can check it.',
+        f'Select "Try again". {PERSISTS}',
         ['retry'],
         None,
     ),
 ]
+
+
+CHECKED = ('P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11', 'P13e', 'P13q', 'P13c', 'P13', 'P14')
+
+
+def refusal(text):
+    """The row of the check that ended a failed job before an AI request was sent, from its log alone; None when none did. The scripts' own words name
+    folders and settings, which stay in the log and under "Details"."""
+    c = {'text': text, 'status': 'failed', 'job': {}}
+    return next((row for row in ROWS if row[0] in CHECKED and row[2](c)), None)
 
 
 def _details(s, c, row):
@@ -834,8 +1128,9 @@ def _details(s, c, row):
     elif c['run'].get('error'):
         er = c['run']['error']
         line = f'OpenRouter error {er.get("code")}: {er.get("message")}'
-        cost = (c['run'].get('usage') or {}).get('cost_usd')
-        line += f' (cost reported: ${cost:.4f})' if cost else ' (no cost reported)'
+        run, whole = costread.RUN(c['run'])
+        cost = (run.get('usage') or {}).get('cost_usd')
+        line += f' (cost reported: ${cost:.4f})' if cost else ' (no cost reported)' if whole else ''
         d['record'] = os.path.join(os.path.basename(c['R']), 'run.json')
     if not line and row and row[3]:
         line = _line(c, row[3][1].split('{')[0].strip()[:40])
@@ -856,9 +1151,41 @@ def _details(s, c, row):
     return d
 
 
-BATCH_TODO = (
-    'Start a new run of this PDF from the home page. If it stops again, whoever looks after the app can check it.'
-)
+AGAIN = '"Get new estimates for the unfinished PDFs"'  # the batch page's button: shown when a card names it
+START_AGAIN = f'To continue, select {AGAIN}, then "Start remediation" again. {PERSISTS}'
+NOT_STARTED = 'Batch Not Started'
+
+
+def of_batch_job(s, job, replaced):
+    """The card for a batch that ended before any of its PDFs was started, or None: a file of it had changed, or its costs couldn't be read.
+    replaced(): the message for the PDF whose file isn't the batch's own now, or None."""
+    if not job or job['status'] != 'failed':
+        return None
+    text = jobs.read_log(s['jobs'], job['id'], 0, 4 * 1024 * 1024)[0]
+    if ended_with(text, r'changed after it was approved|no such PDF: ') or 'no such PDF: ' in text and '▶ ' not in text:
+        other = replaced()
+        said = 'A PDF of this batch, or its list of PDFs, was changed after the start was approved.'
+        return (other or damage.Message(NOT_STARTED, f'{said} {damage.NOTHING}', START_AGAIN)).card()
+    if ended_with(text, UNUSABLE_NAME):
+        return damage.Message(NOT_STARTED, A_NAME.meaning, A_NAME.steps).card()
+    if ended_with(text, COSTS_DAMAGED):
+        said = (
+            "A saved cost record was damaged when the batch was about to start, so the batch limit couldn't be checked."
+        )
+        return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', START_AGAIN).card()
+    if ended_with(text, OVER_BATCH):
+        said = "What is left of the batch's limit is less than the batch could cost."
+        steps = f'To continue, raise the limit per batch on the Settings page. Then select {AGAIN}, and "Start remediation" again. {PERSISTS}'
+        return damage.Message(NOT_STARTED, f'{said} Nothing was sent to the AI service.', steps).card()
+    if ended_with(text, OVER_CREDIT):
+        steps = f'{ADD_CREDIT} Then select {AGAIN}, and "Start remediation" again.'
+        return damage.Message(NOT_STARTED, NOT_ENOUGH.replace('this step', 'this batch'), steps).card()
+    if ended_with(text, AMOUNT_UNREAD):
+        return damage.Message(NOT_STARTED, NO_AMOUNT, START_AGAIN).card()
+    return None
+
+
+BATCH_TODO = f'Start a new run of this PDF from the home page. {PERSISTS}'
 
 
 def of_batch(s, R, batch_job=None):
@@ -884,7 +1211,7 @@ def explain(s, R, job, log=None):
     """The failure of a run's last job (failed or interrupted), or of intake when the run stopped there, or None. log: read this file instead of
     the job's own (of_batch)."""
     if not job or job.get('status') not in ('failed', 'interrupted'):
-        it = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+        it = RM.intake(R)
         if it.get('status') not in ('stopped', 'failed') or os.path.isfile(os.path.join(R, 'run.json')):
             return None
     c = context(s, R, job, log)
@@ -913,7 +1240,7 @@ def explain(s, R, job, log=None):
         'headline': 'The run stopped with an error',
         'heading': f'Stopped {at}' if at else 'Stopped: The run stopped with an error before its first step',
         'meaning': None,
-        'todo': 'Select "Try again". If it stops again, whoever looks after the app can check it.',
+        'todo': f'Select "Try again". {PERSISTS}',
         'next': ['retry'],
         'details': _details(s, c, None),
     }

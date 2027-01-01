@@ -52,6 +52,7 @@ from lib import (
     langreq,
     langtag,
     costhistory,
+    costread,
     costs,
     workorder_check,
     hanreading,
@@ -60,6 +61,8 @@ from lib import (
     ocrfix,
     ocrwords,
     requestbudget,
+    resumepass,
+    sendcheck,
 )
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
@@ -862,7 +865,7 @@ def main():
         help="a dry run's estimate written here instead of language_estimate.json (#151: the retry's estimate)",
     )
     args = ap.parse_args()
-    R = args.run_dir
+    R = costread.for_step(args.run_dir, saved=args.reuse and not args.dry_run)
     STATE.update(R=R, outcome=args.outcome)
 
     def refuse(why, msg, words=''):  # #151: a refusal recorded (with --outcome), then the step stops
@@ -1072,7 +1075,7 @@ def main():
         'local': len(local) + len(dict_fs),
         'local_reading': len(local),
         'local_dictionary': len(dict_fs),
-        **({'excluded': excl} if excl.get('total') else {}),
+        **({'excluded': excl} if excl.get('total') or excl.get('catalog_mode') else {}),
         **({'ocr_misreads': {'count': misreads['count']}} if misreads.get('count') else {}),
         **({'dictionary_hint': dict_hint} if dict_hint else {}),
         **({'dictionary_settings': dict_settings} if dict_settings else {}),
@@ -1183,7 +1186,7 @@ def main():
             rec['replay']['saved_targets_sha256'] = old.get('targets_sha256')
             if held:
                 rec['estimate'] = {k: v for k, v in old.items() if k.startswith('held_back_')}
-            json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            resumepass.write_atomic(run_path, json.dumps(rec, ensure_ascii=False, indent=1))
         merge(
             R,
             wo_path,
@@ -1254,7 +1257,7 @@ def main():
             **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}),
             **({'stopped_in_flight': stopped_before} if stopped_before else {}),
         }
-        json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        resumepass.write_atomic(run_path, json.dumps(rec, ensure_ascii=False, indent=1))
         merge(
             R,
             wo_path,
@@ -1525,7 +1528,7 @@ def main():
             if k in use.values() or (open_ and k not in gone)
         }:
             rec['older_answers'] = left
-        json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        resumepass.write_atomic(run_path, json.dumps(rec, ensure_ascii=False, indent=1))
         merge(
             R,
             wo_path,
@@ -1551,6 +1554,7 @@ def main():
                 'credit',
                 f'refusing: the language step could cost up to ${worst:.2f}, more than the ${credit:.2f} of credit left',
             )
+        sendcheck.arm(sendcheck.step(R, args.audit_dir, args.pdf))  # every request below asks it first
         os.makedirs(os.path.join(R, 'language_requests'), exist_ok=True)
         try:
             digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
@@ -1711,7 +1715,7 @@ def merge(
     rec['parts_local'] = sum(1 for f in (wo.get('language_parts') or {}).get('forms') or [] if f.get('rule'))  # #123
     if note:
         rec['note'] = note
-    json.dump(rec, open(os.path.join(R, 'language_run.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    resumepass.write_atomic(os.path.join(R, 'language_run.json'), json.dumps(rec, ensure_ascii=False, indent=1))
 
 
 STATE = {'R': None, 'outcome': False, 'started': False}

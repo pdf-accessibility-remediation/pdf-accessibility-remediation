@@ -13,15 +13,14 @@ and uploads/ (read only; sha256s cached in <jobs>/sha256-cache.json by path, siz
 
 import os, re, sys, json, signal, hashlib, datetime, urllib.parse
 from review import sessions as S
-from lib import applysource, dates as D, release as REL, costs
-from . import config, failures, jobs, logs, books as BK
+from lib import applysource, dates as D, plainerrors, release as REL, costs, staffwords as SW
+from . import config, failures, firstreview, jobs, logs, books as BK, runmeta as RM, savedfiles as SF, savedrun as SV
 
 
 def load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
+    """The file's object; None for anything else."""
+    data = RM.load(p)
+    return data if isinstance(data, dict) else None
 
 
 # ------------------------------------------------------------------ ready to ship, never None or "unknown"
@@ -466,11 +465,7 @@ def shown(t):
 
 def ocr_recorded(R, since=''):
     """The OCR verdict recorded since a time (a job's start), for its outcome line: "approved (Kim, 19:30)"; None."""
-    v = (
-        (((load(os.path.join(R, '_intake', 'intake.json')) or {}).get('review') or {}).get('ocr_text_approved'))
-        if R
-        else None
-    )
+    v = RM.part(RM.intake(R), 'review').get('ocr_text_approved') if R else None
     if not isinstance(v, dict) or (v.get('recorded') or '') < (since or ''):
         return None
     from lib import ocrpages
@@ -623,11 +618,11 @@ def reason(v, text=''):
     out = v.get('outcome') or ''
     if S.FALLBACK.split('.')[0] in out:
         return S.FALLBACK_PAGE  # the pin refused: the command stays in the job's log
-    if out.startswith('refused: '):  # the tool's own words, without its exit code (under "Details", U4)
+    if out.startswith('refused: ') and not failures.refusal(text):  # the tool's own words, no exit code (U4)
         x = re.sub(r'\s*\(exit \d+\)', '', out[len('refused: ') :])
         return x[:1].upper() + x[1:]
     return (
-        failures.stop_reason(text) or 'The command ended with an error.'
+        failures.stop_reason(text, v.get('kind')) or 'The command ended with an error.'
     )  # the step it had reached (blind QA #16); its exit code and log are under "Details" (U4)
 
 
@@ -674,6 +669,8 @@ def after_interrupt(R, j):
             'state': 'continue',
             'text': f'{S.label(op[-1]["id"]).capitalize()} stays open: Continue review carries on with it.',
         }
+    if j['kind'] == 'review' and j.get('first') and not os.path.isfile(os.path.join(R or '', 'review.json')):
+        return {'state': 'none', 'text': firstreview.STOPPED}
     return {'state': 'none', 'text': 'The run shows no change from this job: start it again.'}
 
 
@@ -1008,12 +1005,7 @@ def discard_edited(s, name):
     )  # a name from the folder's listing only, never a path
     if not p or not name.lower().endswith('.pdf') or os.path.islink(p) or not os.path.isfile(p):
         return False
-    if any(
-        os.path.basename(str(a)) == name
-        for j in jobs.all_jobs(s['jobs'])
-        if j.get('kind') == 'bring_back'
-        for a in j.get('argv') or []
-    ):
+    if jobs.names_file(s['jobs'], 'bring_back', name):
         return False
     try:
         os.remove(p)
@@ -1134,9 +1126,7 @@ def damaged_words(ids):
         'list of sessions below. Until '
         + ('it is' if one else 'they are')
         + ' restored, "Continue review", "Review again", "Discard" and "Apply" aren\'t '
-        'offered, and a shipment that depends on '
-        + ('it' if one else 'them')
-        + ' is refused. Whoever looks after the app can check it.'
+        'offered, and a shipment that depends on ' + f'{"it" if one else "them"} is refused. {SW.REPORT}'
     )
 
 
@@ -1262,7 +1252,7 @@ def state(s, run, R, nm=None):
     if out['batch']:
         out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')  # 07 L4
     out['facts'] = header_facts(s, run, R, nm=snap)
-    return out
+    return {**out, 'job_held': SV.held_card(s, run)}
 
 
 # ------------------------------------------------------------------ a run started from the home page, before any result (#45)
@@ -1277,7 +1267,10 @@ PENDING_MARKS = (
 def pending(s, R, nm=None):
     """A run folder with no result yet and not stopped for its review: estimating, estimate ready, running, stopped or
     failed. It holds one of run_api.sh's own files, or an app job names it (a run queued a moment ago is an empty folder).
-    nm: the request's names snapshot (its job list: the page's path checks each parent folder, #93)."""
+    nm: the request's names snapshot (its job list: the page's path checks each parent folder, #93). A run whose details can't
+    be used is one too, whatever else it holds: its page then offers nothing (runmeta.state)."""
+    if RM.damaged(R):
+        return True
     if os.path.isfile(os.path.join(R, 'record.json')) or waiting(R):
         return False
     if any(os.path.exists(os.path.join(R, m)) for m in PENDING_MARKS):
@@ -1301,16 +1294,9 @@ def book_of(s, run, R, js=None, nm=None):
             return (
                 BK.name_of_sha(s, j.get('book_sha'), j.get('book_file'), nm) if j.get('book_sha') else j['book_name']
             ), BK.shown_file(j.get('book_file') or '')
-    o = (
-        (load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original')
-        or (load(os.path.join(R, 'record.json')) or {}).get('document')
-        or (load(os.path.join(R, 'run.json')) or {}).get('source')
-        or {}
-    )
-    f = BK.shown_file(o.get('file') or '')
-    return (BK.name_of_sha(s, o.get('sha256'), f, nm) if o.get('sha256') else None) or BK.stem_name(
-        f or run.split('/')[-1]
-    ), f
+    o = RM.known(R)
+    f = o['file'] or ''
+    return (BK.name_of_sha(s, o['sha256'], f, nm) if o['sha256'] else None) or BK.stem_name(f or RM.folder_name(run)), f
 
 
 MODEL_NAMES = {
@@ -1346,15 +1332,15 @@ def long_book(s, run, R, js=None, nm=None):
     processing can take over an hour), else None: intake's count, else the count read at upload (the books cache)."""
     if os.path.isfile(os.path.join(R, 'record.json')):
         return None
-    n = ((load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}).get('pages')
+    n = RM.original(R)['pages']
     if not n:
         from . import books as BK
 
         if js is None:
             js = [j for j in (nm.jobs() if nm else jobs.all_jobs(s['jobs'])) if j['run'] == run]
         sha = next((j.get('book_sha') for j in reversed(js) if j.get('book_sha')), None)
-        n = BK.cached_pages(s, sha, nm)
-    return n if isinstance(n, int) and n > LONG_BOOK else None
+        n = RM.pages(BK.cached_pages(s, sha, nm))
+    return n if n and n > LONG_BOOK else None
 
 
 def long_words(n):
@@ -1369,17 +1355,12 @@ def details(s, run, R, pages=None, nm=None):
     from lib import dates as D, costs, origin
     from . import names as NM
 
+    if RM.damaged(R):  # its name alone: nothing else is known
+        return [(nm or NM.snapshot(s)).shown_run(run)]
     rec = load(os.path.join(R, 'record.json'))
-    runj = load(os.path.join(R, 'run.json')) or {}
-    if not pages:
-        pages = ((rec or {}).get('document') or {}).get('pages') or (
-            (load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-        ).get('pages')
-    try:
-        pages = int(str(pages).replace(',', '')) if pages else None
-    except ValueError:
-        pages = None
-    when = ((rec or {}).get('run') or {}).get('started') or runj.get('started')
+    runj = RM.record(os.path.join(R, 'run.json'))
+    pages = RM.pages(pages) or RM.document(rec)['pages'] or RM.original(R)['pages']
+    when = RM.text(RM.part(rec, 'run').get('started')) or RM.text(runj.get('started'))
     out = (
         [(nm or NM.snapshot(s)).shown_run(run)]
         + ([f'{pages:,} page{"" if pages == 1 else "s"}'] if pages else [])
@@ -1399,15 +1380,15 @@ def details(s, run, R, pages=None, nm=None):
         if model_words(model):
             out.append(f'AI Model: {model_words(model)}')
         c = costs.actual(R)
-        r_ = (rec or {}).get('run') or runj
-        if c['reused']:
+        lost = c.get('unreadable')  # a part that can't be read: cost_words() says so
+        if c['reused'] and not lost:
             out.append('AI Cost: none (a saved reply was used)')  # L1 (review 15): labels in Title Case
-        elif c.get('no_model') and not c['usd']:
+        elif c.get('no_model') and not (lost or c['usd']):
             out.append('AI Cost: ' + costs.NO_MODEL_WORDS)  # a PDF edited by hand: never "$0.00"
         elif (
-            (rec or {}).get('cost_total_usd') is None
-            and (r_.get('usage') or {}).get('cost_usd') is None
-            and not c['usd']
+            not (lost or c['usd'])
+            and (rec or {}).get('cost_total_usd') is None
+            and (((rec or {}).get('run') or runj).get('usage') or {}).get('cost_usd') is None
         ):
             out.append('AI Cost: not recorded')  # never a "$0.00" that was not measured
         else:
@@ -1487,14 +1468,29 @@ def pending_state(s, run, R, nm=None):
         est = None
     test = bool(s.get('test_reply_dir'))
     active = [j for j in js if j['status'] in jobs.ACTIVE]
+    batch = run.split('/')[1] if run.startswith('batches/') and len(run.split('/')) == 3 else None
+    base = {
+        'run': run,
+        'mode': 'pending',
+        'title': name,
+        'file': file,
+        'run_name': snap.shown_run(run),
+        'test': test,
+        'facts': header_facts(s, run, R, nm=snap, file=file or ''),
+        'from_app': any(j['kind'] == 'estimate' for j in js),
+        'batch': batch,
+        'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
+        'jobs': [job_view(s, j, ctx=ctx) for j in js],
+    }
+    if not active and RM.damaged(R):
+        return RM.state(base, R)
     needs = [j for j in js if j['status'] == 'needs-spend']
     retry = newrun.retry_kind(R)
     fail = None if active else failures.explain(s, R, js[-1] if js else None)
     from . import lang as LG
 
     lq = None if active else LG.question(s, R, js)  # D4: "Language of the Scanned Pages"
-    batch_ = run.startswith('batches/') and len(run.split('/')) == 3
-    if lq and not batch_:
+    if lq and not batch:
         lq = LG.ai_view(s, R, lq, js)  # #211: "Suggest language with AI", a single run's page only
     phase = (
         'active'
@@ -1511,15 +1507,13 @@ def pending_state(s, run, R, nm=None):
         if est
         else 'new'
     )
-    from_app = any(j['kind'] == 'estimate' for j in js)
-    batch = run.split('/')[1] if run.startswith('batches/') and len(run.split('/')) == 3 else None
     if phase != 'active' and batch:
         phase = 'batch'  # a batch's book: its Spend is the batch's, on the batch page
-    elif phase != 'active' and not from_app:
+    elif phase != 'active' and not base['from_app']:
         phase = 'outside'  # made from the terminal: its settings aren't known here
     spend = None
     if phase == 'estimate' and est:
-        b = est['blocked']
+        b = SP.blocked(s, 'spend', R, est)
         ok = not b or (test and b['code'] in ('offline', 'no_credit'))
         spend = {
             'ok': ok,
@@ -1536,9 +1530,8 @@ def pending_state(s, run, R, nm=None):
         fail = None
     if est:
         est = {**est, **held_back_view(R)}  # #159: word forms the limits hold back, said beside the cost
-    note = (
-        LG.reread_note(R) if phase == 'estimate' and est else None
-    )  # #227: before anything is spent on text read in the wrong language
+    # #227: before text in the wrong language is paid for
+    note = LG.reread_note(R) if phase == 'estimate' and est else None
     if note:
         est['reread_note'] = note
     dict_langs = None
@@ -1556,45 +1549,37 @@ def pending_state(s, run, R, nm=None):
                 extra_c[c] = langtag.name(c) or c
         dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items() if t != 'qaa'), key=lambda x: x[1])
     return {
-        'run': run,
-        'mode': 'pending',
-        'title': name,
-        'file': file,
-        'run_name': snap.shown_run(run),
+        **base,
         'phase': phase,
         'language': lq,
         'estimate': est,
         'sent': sent_words(est) if est else None,
         'spend': spend,
+        **SV.refused(s, run, R),
         'retry': retry,
         'failure': fail,
-        'test': test,
         **({'dict_languages': dict_langs} if dict_langs else {}),
-        'facts': header_facts(s, run, R, nm=snap, file=file or ''),
-        'from_app': from_app,
-        'batch': batch,
-        'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
-        'jobs': [job_view(s, j, ctx=ctx) for j in js],
     }
 
 
 # ------------------------------------------------------------------ a run stopped for its first review (REVIEW=1)
 def waiting(R):
-    """A run run_api.sh stopped for its first review (REVIEW=1): the AI's decisions kept, nothing applied, no record yet."""
+    """A run run_api.sh stopped for its first review (REVIEW=1): the AI's decisions kept, nothing applied, no record yet. Never one whose
+    details can't be used: it can't be reviewed or applied (pending() has it)."""
     from lib import editlinks as EL
 
-    return EL.waiting(R)
+    return EL.waiting(R) and not RM.damaged(R)
 
 
 def first_original(s, R):
     """(the original PDF, None) for a waiting run's first apply, or (None, refusal). The path run_api.sh kept at the stop
-    (review_stop.json) when it still holds the same file; else the file with the same sha256 in samples/ or uploads/."""
-    intake = load(os.path.join(R, '_intake', 'intake.json')) or {}
-    o = intake.get('original') or {}
-    sha, name = o.get('sha256'), o.get('file')
-    if not sha:  # intake off: the audit was made from the original itself
-        src = (load(os.path.join(R, '_audit', 'digest.json')) or {}).get('source') or {}
-        sha, name = src.get('sha256'), src.get('file')
+    (review_stop.json) when it still holds the same file; else the file with the same sha256 in samples/ or uploads/. The audit
+    names it only for a run without intake.json (INTAKE=off: the audit was made from the original itself)."""
+    ij = os.path.join(R, RM.INTAKE)
+    if RM.damaged(R) or os.path.lexists(ij) and not RM.original(R)['sha256']:
+        return None, RM.message(R).text
+    o = RM.original(R) if os.path.lexists(ij) else RM.source(load(os.path.join(R, '_audit', 'digest.json')))
+    sha, name = o['sha256'], o['file']
     if not sha:
         return None, "This run doesn't say which PDF it was made from, so its original PDF can't be found."
     p = applysource.source_of(load(os.path.join(R, 'review_stop.json')))
@@ -1612,12 +1597,8 @@ def first_original(s, R):
 
 def waiting_title(run, R):
     """A waiting run's heading: the original's file name (intake's record, else the path kept at the stop), else the run."""
-    o = (load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}
-    from . import books as BK
-
-    return BK.shown_file(
-        o.get('file') or os.path.basename(applysource.source_of(load(os.path.join(R, 'review_stop.json')))) or run
-    )
+    stop = applysource.source_of(load(os.path.join(R, 'review_stop.json')))
+    return BK.shown_file(RM.original(R)['file'] or os.path.basename(stop) or run)
 
 
 def waiting_state(s, run, R, nm=None):
@@ -1628,7 +1609,7 @@ def waiting_state(s, run, R, nm=None):
     snap = nm or NMS.snapshot(s)
     ctx = view_context(s, snap)
     al = snap.jobs()  # in the order they were made (job ids are timestamps)
-    rv = load(os.path.join(R, 'review.json')) or {}
+    rv = RM.record(os.path.join(R, 'review.json'))
     live = live_review(s, run, al)
     name, file = book_of(s, run, R, nm=snap)
     rj = [j for j in al if j['run'] == run and j['kind'] == 'review' and j.get('first')]
@@ -1675,6 +1656,7 @@ def waiting_state(s, run, R, nm=None):
         'ai_check': ai_check_view(s, R),
         'no_model': S.no_model(R),  # #203: a PDF edited by hand: "the edited PDF", never "the AI's decisions"
         'held': None if rv else held_view(s, run, R, [j for j in al if j['run'] == run]),  # #151
+        'job_held': SV.held_card(s, run),
         'live_review': job_view(s, live, ctx=ctx) if live else None,
         'jobs': [job_view(s, j, ctx=ctx) for j in al if j['run'] == run],
     }
@@ -1706,7 +1688,7 @@ def ai_check_view(s, R):
         out['estimate'] = {
             'ceiling_usd': costs.up(e['ceiling_usd']),
             'fingerprint': e['fingerprint'],
-            'blocked': (e['blocked'] or {}).get('words'),
+            'blocked': (SP.blocked(s, 'spend', R, e, check=True) or {}).get('words'),
             'figures': e.get('figures'),
             'text_pages': e.get('text_pages'),
             'order_pages': e.get('order_pages'),
@@ -1767,7 +1749,7 @@ def asks_view(s, R, sv):
         out['estimate'] = {
             'ceiling_usd': costs.up(e['ceiling_usd']),
             'fingerprint': e['fingerprint'],
-            'blocked': (e['blocked'] or {}).get('words'),
+            'blocked': (SP.blocked(s, 'spend', R, e, check=True) or {}).get('words'),
             'asks': e.get('asks') or [],
             'figures': e.get('figures'),
             'text_pages': e.get('text_pages'),
@@ -1802,8 +1784,8 @@ def start_ai_check(s, run, R, step, body=None):
                 else 'Nothing can be asked: ' + '; '.join(r['why'] for r in refused[:3]) + '.'
             )
         if step == 'ask-estimate':
-            with open(os.path.join(R, hecheck.ASKS_FILE), 'w', encoding='utf-8') as f:
-                json.dump(asks, f, ensure_ascii=False, indent=1)
+            jobs.refuse_busy(s['jobs'], run, R, 'ai-estimate')  # before a waiting job's own requests are written over
+            hecheck.save_asks(R, asks)
             return jobs.create(
                 s['jobs'],
                 'ai-estimate',
@@ -1873,22 +1855,20 @@ def start_first_review(s, run, R, port, app_pid=None):
     why = held_refusal(s, R)
     if why:
         raise ValueError(why)
-    if not os.path.isfile(os.path.join(R, 'review_items.json')):
-        raise ValueError(
-            "The review page was not prepared when this run stopped, so it can't be opened. Run the book again."
-        )
     back = (
         f'http://127.0.0.1:{port}/run/'
         + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/'))
         + '/?after=finish'
     )
     argv = [sys.executable, 'review_workorder.py', R, '--serve', '--no-browser', '--return-to', back] + reviewer_arg(s)
+    argv, env = firstreview.command(s, run, R, argv, lambda: first_original(s, R))
     return jobs.create(
         s['jobs'],
         'review',
         run,
         argv,
-        config.child_env(s),
+        config.child_env(s, env),
+        env_set=env,
         counted=False,
         R=R,
         what='Review the edited PDF' if S.no_model(R) else "Review the AI's decisions",
@@ -1941,7 +1921,7 @@ def auto_apply(s):
                 J,
                 j['id'],
                 then_job='refused',
-                then_why=f"The apply couldn't start because of a problem in the app ({type(e).__name__}). Try again.",
+                then_why=plainerrors.failed("The reviewed decisions couldn't be applied", e),
             )
             continue
         jobs.update(J, j['id'], then_job=a['id'])
@@ -2022,11 +2002,8 @@ def held_back_view(R, name='language_estimate.json'):
     estimate, or the retry's (language_retry_estimate.json, review 31 M3)."""
     from lib import aistatus as AS
 
-    try:
-        e = json.load(open(os.path.join(R, name), encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    w = AS.held_back_words(e) if isinstance(e, dict) and not e.get('refused') else None
+    e = SF.estimate(load(os.path.join(R, name)))
+    w = AS.held_back_words(e) if not e.get('refused') else None
     if not w:
         return {}
     raise_ = (
@@ -2055,11 +2032,11 @@ def all_again(R, part, est):
     """review 29 L1: a language retry estimate that reuses nothing although the step had finished requests: the card says every request is
     sent again, and what changed since the run (237c F1): the instructions, or else the words asked about (another model sends nothing again,
     #227)."""
-    if part != 'language' or int(est.get('reused') or 0) or not int(est.get('to_send') or 0):
+    est = SF.estimate(est)
+    if part != 'language' or est.get('reused') or not est.get('to_send'):
         return None
-    try:
-        run_ = json.load(open(os.path.join(R, 'language_run.json'), encoding='utf-8'))
-    except (OSError, ValueError):
+    run_ = load(os.path.join(R, 'language_run.json')) or {}
+    if not isinstance(run_.get('requests'), list):
         return None
     from lib import aistatus as AS
 
@@ -2117,15 +2094,11 @@ def held_view(s, run, R, js=None):
     part = AS.retry_parts(st)
     test = bool(s.get('test_reply_dir') or s.get('test_batch_from'))
     restarted = any(j['kind'] == 'ai-retry' and j['status'] == 'needs-spend' for j in js)
-    retry, why = None, None
-    if part and not test and not restarted:
+    retry, why = None, (lost := SV.costs_words(run, R) if part else None)
+    if part and not why and not test and not restarted:
         est = SP.retry_estimate(R, part)
-        n = int((est or {}).get('to_read' if part == 'pages' else 'to_send') or 0)
-        if est and isinstance(est.get('refused'), dict):
-            why = est['refused'].get('words') or 'Asking the AI again was left out for its cost.'
-        elif not est or not n:
-            why = SP.NO_RETRY_ESTIMATE
-        else:
+        why = SP.retry_why(s, run, R, part, est)
+        if not why:
             retry = {
                 'part': part,
                 'cost': retry_cost_words(est),
@@ -2137,7 +2110,7 @@ def held_view(s, run, R, js=None):
             }  # review 31 M3: the warning here too
     last = js[-1] if js else None
     fail = (
-        failures.explain(s, R, last)
+        {**failures.explain(s, R, last), **({'todo': ''} if lost else {})}  # `why` then says what still works
         if last and last['kind'] in RETRY_JOBS and last['status'] in ('failed', 'interrupted')
         else None
     )
@@ -2146,7 +2119,7 @@ def held_view(s, run, R, js=None):
         'parts': held_parts(R, st),
         'retry': retry,
         'why': why,
-        'estimate': bool(part) and not test,
+        'estimate': bool(part) and not test and not lost,
         'test': HELD_TEST if part and test else None,
         'restarted': HELD_RESTARTED if part and restarted and not test else None,
         'failure': fail,
@@ -2289,7 +2262,7 @@ def review_without(s, run, R, by):
 # ------------------------------------------------------------------ starting jobs
 LOST_PAGE = (
     'The records of this book\'s earlier review sessions are missing, so "Review again" can\'t start a review: it would have no history to '
-    'rest on. Whoever looks after the app can restore them from a backup.'
+    f'rest on. They can only be restored from a backup, outside the app. {SW.REPORT}'
 )  # the run page's line; the refusal itself is sessions.LOST
 
 
@@ -2382,7 +2355,9 @@ def ocr_state(R, rec=None):
     from lib import glance, ocrpages as OP
     from review import editedocr, ocr as O, ocrcover
 
-    intake = editedocr.intake_of(R, rec)
+    intake = (
+        editedocr.intake_of(R, rec) if RM.whole_intake(R) else (rec or {}).get('intake')
+    )  # a damaged one: the record's own copy
     if not intake:
         return None
     v = (intake.get('review') or {}).get('ocr_text_approved')

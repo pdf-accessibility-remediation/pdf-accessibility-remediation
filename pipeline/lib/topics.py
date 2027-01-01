@@ -495,9 +495,55 @@ def _strip_outer_parens(s):
     return s
 
 
+# the AI's own mark in a label: "hidden filler text (untagged-owner)", beside a rule "hidden filler text (tagged)" for the same text
+_OWNER = re.compile(r'\s*\((un)?tagged(?:[-_ ]owner)?\)', re.IGNORECASE)
+# labels of a hiding rule for something else than running heads, running feet and page numbers
+_OTHER_TEXT = re.compile(
+    r'\b(?:table|column)[- ](?:header|heading|name|title)s?\b|\bheader rows?\b|\b(?:filler|hidden) text\b|\bwatermarks?\b',
+    re.IGNORECASE,
+)
+_RULE_ROW = re.compile(r'^running (?:head|foot) "(.+?)"(?= )', re.IGNORECASE | re.DOTALL)
+_HIDDEN_ROW = re.compile(r'^artifact: "(.+)"(?: \([^()"]*\))?$', re.DOTALL)
+
+
+def staff_label(label: object) -> str:
+    """The AI's label of a rule as staff read it: its mark for text with or without a tag in plain words, which tell apart two rules for the same text.
+    '' for a label that is such a mark alone."""
+    text = str(label or '')
+    if not _OWNER.sub('', text).strip():
+        return ''
+    return _OWNER.sub(lambda mark: f' (where it has {"no" if mark[1] else "a"} tag)', text).strip()
+
+
+def names_other_text(label: object) -> bool:
+    """The label says that the rule is for something else than a running head or a page number, such as a table's header row."""
+    return bool(_OTHER_TEXT.search(str(label or '')))
+
+
+def rule_row(what: object) -> str:
+    """What apply.py's log says of a hiding rule, as staff read it: `running head "repeated table header" left visible on PDF 2` names a running
+    head that is none. Any other text stays as it is."""
+    text = str(what or '')
+    if missed := _ORPHAN_UNMATCHED.match(text):
+        return f'{text[: missed.start(3)]}{staff_label(missed[3])}{text[missed.end(3) :]}'
+    named = _RULE_ROW.match(text)
+    if not named:
+        return text
+    label = staff_label(named[1])
+    kind = '' if names_other_text(label) else text[: named.start(1) - 1]
+    return f'{kind}"{label}"{text[named.end() :]}'
+
+
+def changed_row(step: object) -> str:
+    """One kind of change in apply.py's log, as staff read it: the label of a hiding rule in `artifact: "…"` as staff_label() has it."""
+    text = str(step or '')
+    named = _HIDDEN_ROW.match(text)
+    return f'{text[: named.start(1)]}{staff_label(named[1]) or named[1]}{text[named.end(1) :]}' if named else text
+
+
 def clean_rh_label(label):
     """Strip a leading 'running head' (and ':', ',' or '-') and a single pair of outer parentheses (#223 L2, survey 23 item 3)."""
-    s = _RH_PREFIX.sub('', str(label or '').strip()).strip()
+    s = _RH_PREFIX.sub('', staff_label(label)).strip()
     return _strip_outer_parens(s)
 
 
@@ -513,7 +559,7 @@ def rh_deferred_what(label, verb, where, foot=False):
     if not clean:
         plural = 'were not hidden' if verb == 'was not hidden' else verb
         return f'running heads {plural} on {where}'
-    if has_rh_words(clean):
+    if has_rh_words(clean) or names_other_text(clean):
         return f'"{clean}" {verb} on {where}'
     return f'running {"foot" if foot else "head"} "{clean}" {verb} on {where}'
 
@@ -534,6 +580,7 @@ _TEXT_RULE_HID = re.compile(
 _TEXT_RULE_HID_EMPTY = re.compile(r'^[Rr]unning heads (?:could not be hidden|left visible) on (.+)$')
 _ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs? in the (.+) band (?:was|were) not matched by rule "(.+)"(.*)$')
 _PDF_REF = re.compile(r'\bPDF (\d+)(?:[–-](\d+))?')
+_QUOTED = re.compile(r'"(.+?)"')
 
 FOLD_TEMPLATES = (
     (
@@ -603,7 +650,7 @@ def short_item(tid, text):
     elif tid == 'orphan_unmatched':
         m = _ORPHAN_UNMATCHED.match(s)
         if m:
-            return f'"{m.group(3)}" ({m.group(1)} unmarked run{"" if m.group(1) == "1" else "s"} in the {m.group(2)} margin)'
+            return f'"{staff_label(m.group(3))}" ({m.group(1)} unmarked run{"" if m.group(1) == "1" else "s"} in the {m.group(2)} margin)'
     elif tid in ('lang_misfit', 'lang_bad'):
         s = re.sub(r'^/Lang ("[^"]*") on \S+ on ', r'Language tag \1 on ', s)
         s = re.sub(r'^/Lang ("[^"]*") on ', r'Language tag \1 on ', s)
@@ -612,13 +659,38 @@ def short_item(tid, text):
     return s
 
 
+def _places(item: dict) -> int:
+    """How many places one finding stands for (its `count`)."""
+    count = item.get('count')
+    return count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 1
+
+
+def _tags_sentence(what: str, items: list[dict], rest: re.Pattern) -> str:
+    """ "28 language tags … (20 in the 13 lines below, 8 more)". rest: matches the item that only counts those which the log doesn't list."""
+    counted = [rest.match(str(item.get('text') or '')) for item in items]
+    more = sum(int(found.group(1)) for found in counted if found)
+    listed = [_places(item) for item, found in zip(items, counted, strict=True) if not found]
+    named, lines = sum(listed), len(listed)
+    if named == lines:
+        parts = [f'{named} listed'] if more else []
+    else:
+        parts = [
+            f'{named} in the {f"{lines} lines" if lines > 1 else "line"} below'
+            if more
+            else f'in the {lines} lines below'
+        ]
+    if more:
+        parts.append(f'{more} more')
+    return f'{named + more} {what}' + (f' ({", ".join(parts)})' if parts else '')
+
+
 def fold_sentence(tid, items, pages):
     """The plain-language heading for a grouped row of repeating executor findings."""
-    n = len(items)
-    if tid == 'text_rule_none':
-        return f'{n} running heads or feet not found'
-    if tid == 'text_rule_hid':
-        return f'{n} running heads or feet left visible'
+    n = sum(map(_places, items))
+    if tid in ('text_rule_none', 'text_rule_hid'):
+        labels = [m.group(1) for it in items if (m := _QUOTED.search(str(it.get('text') or '')))]
+        kind = 'texts that hiding rules name' if any(map(names_other_text, labels)) else 'running heads or feet'
+        return f'{n} {kind} {"not found" if tid == "text_rule_none" else "left visible"}'
     if tid == 'orphan_unmatched':
         return f'{n} running-head rules missed unmarked text'
     if tid == 'th_unclear':
@@ -628,21 +700,9 @@ def fold_sentence(tid, items, pages):
         np = len(pages) if pages else n
         return f'{np} page{"" if np == 1 else "s"} with tags directly inside a table that are not a row or a caption'
     if tid == 'lang_misfit':
-        more = sum(int(m.group(1)) for it in items if (m := _MORE_LANG_MISFIT.match(str(it.get('text') or ''))))
-        named = sum(1 for it in items if not _MORE_LANG_MISFIT.match(str(it.get('text') or '')))
-        return (
-            f'{named + more} language tags whose words look like another language ({named} listed, {more} more)'
-            if more
-            else f'{named} language tags whose words look like another language'
-        )
+        return _tags_sentence('language tags whose words look like another language', items, _MORE_LANG_MISFIT)
     if tid == 'lang_bad':
-        more = sum(int(m.group(1)) for it in items if (m := _MORE_LANG_BAD.match(str(it.get('text') or ''))))
-        named = sum(1 for it in items if not _MORE_LANG_BAD.match(str(it.get('text') or '')))
-        return (
-            f'{named + more} invalid language tags ({named} listed, {more} more)'
-            if more
-            else f'{named} invalid language tags'
-        )
+        return _tags_sentence('invalid language tags', items, _MORE_LANG_BAD)
     return f'{n} findings'
 
 

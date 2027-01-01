@@ -1831,6 +1831,7 @@ def spend(
     identity = identity_of(book, prepared, requests, args.verify_model, entry, tuple(start['categories']))
     check_history(args.out, identity)
     if transport is None and requests:
+        aisend.own_limits()  # it reads a finished run and keeps its own ledger
         transport = aisend.openrouter(load_key(), TIMEOUT)
     path = os.path.join(args.out, 'spend_ledger.jsonl')
     known = [row.get('campaign') for row in own_rows(path)[:1]]

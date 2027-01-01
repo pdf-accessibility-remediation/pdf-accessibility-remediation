@@ -337,7 +337,9 @@ def test_auto_only_in_a_paid_spend_or_batch(setup):
         jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, fingerprint='f')
     with pytest.raises(ValueError):
         jobs.create(J, 'apply', 'a/r', ['true'], config.child_env(s), paid=True)
-    j = jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='f')
+    os.makedirs(setup / 'runs' / 'a' / 'r')
+    agreed = {'fingerprint': 'f', 'shown': {'ceiling_usd': 0.1}, 'R': str(setup / 'runs' / 'a' / 'r')}
+    j = jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, **agreed)
     assert j['paid'] and j['env_set'] == {'AUTO': '1'}
 
 
@@ -359,6 +361,7 @@ def test_a_paid_job_is_never_a_then(setup):
     # an older job file whose then asks for a paid job: tick() never queues it
     j = fake(setup, s, 'b/r', 0.05)
     raw = json.load(open(jobs.path(J, j['id'])))
+    del raw['checksum']  # an older file has none
     raw['then'] = {'kind': 'spend', 'argv': ['true'], 'env': {'AUTO': '1'}, 'paid': True}
     json.dump(raw, open(jobs.path(J, j['id']), 'w'))
     assert wait(lambda: (jobs.tick(J, s), jobs.load(J, j['id']).get('then_job'))[1])
@@ -492,7 +495,7 @@ def test_three_runs_at_once_and_a_batch_runs_alone(setup):
 def test_a_batch_runs_ten_books_at_once(setup):
     s = settings(setup, max_jobs=3, batch_jobs=10)
     total = costs.batch([str(run_folder(setup, name='batches', label='b/a', worst=0.5))])
-    a = SP.authorize_batch(s, 'b', '/x/books.txt', total, 'f')
+    a = SP.authorize_batch(s, 'b', '/x/books.txt', total, 'f', '0' * 64, '1' * 64)
     assert a['env_set']['JOBS'] == '10' and 'slots' not in a['extra']
 
 
@@ -573,7 +576,8 @@ def test_spend_binds_the_estimate_shown(setup):
         ),
     }  # round 20
     assert (
-        a['argv'][1:] == ['run_api.sh', str(setup / 'samples' / 'bk.pdf'), 'bk', 'l1']
+        a['argv'][1:]
+        == ['run_api.sh', str(setup / 'samples' / 'bk.pdf'), 'bk', 'l1', f'--pdf-sha256={a["extra"]["book_sha"]}']
         and a['extra']['fingerprint'] == est['fingerprint']
     )
     j = NR.start_spend(s, 'bk/l1', str(R), {'kind': 'workorder', 'fingerprint': est['fingerprint']})
@@ -660,7 +664,7 @@ def test_spend_goes_on_with_the_pdf_uploaded_again_under_another_name(setup):
     open(back, 'wb').write(data)
     a = SP.authorize(s, 'workorder', 'bk/l1', str(R), est['fingerprint'])
     assert (
-        a['argv'][1:] == ['run_api.sh', back, 'bk', 'l1']
+        a['argv'][1:] == ['run_api.sh', back, 'bk', 'l1', f'--pdf-sha256={sha}']
         and a['extra']['fingerprint'] == est['fingerprint']
         and a['extra']['book_sha'] == sha
     )
@@ -971,7 +975,9 @@ def test_auto_without_a_fingerprint_is_still_refused(setup):
         jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='')
     with pytest.raises(ValueError):
         jobs.create(J, 'batch', 'b/r', ['true'], env, env_set={'AUTO': '1'}, paid=True)
-    assert jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, fingerprint='f')['paid']
+    os.makedirs(setup / 'runs' / 'a' / 'r')
+    agreed = {'fingerprint': 'f', 'shown': {'ceiling_usd': 0.1}, 'R': str(setup / 'runs' / 'a' / 'r')}
+    assert jobs.create(J, 'spend', 'a/r', ['true'], env, env_set={'AUTO': '1'}, paid=True, **agreed)['paid']
 
 
 def python_strings(source):

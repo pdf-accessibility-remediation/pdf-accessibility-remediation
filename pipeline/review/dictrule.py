@@ -3,7 +3,7 @@
 import os
 from typing import Any
 
-from lib import langreq, langtag
+from lib import langrecord, langreq, langtag
 from review.basics import load
 from review.langrows import LANG_PAGE
 
@@ -22,7 +22,7 @@ def language_filter_info(R: str, run_dir: str | None = None) -> dict[str, Any]:
     mis = lf.get('ocr_misreads')
     dsamp = lf.get('dictionary_sample')
     if not (excl and mis and dsamp):
-        lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json')) or {}
+        lr = langrecord.record(R) or langrecord.record(run_dir)
         if not excl:
             excl = lr.get('excluded')
         if not mis:

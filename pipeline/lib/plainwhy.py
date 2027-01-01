@@ -3,9 +3,10 @@ the validator keep their words; this module only reads them. A reason with no en
 is never lost."""
 
 import re, collections
+from collections.abc import Callable
 from typing import Any
 from lib import ocrpages as OP
-from lib import verarules
+from lib import topics, verarules
 
 KEPT = 'Hiding the line would also hide other text of the book, so it was left. Mark only the running head or page number as decoration in the PDF.'
 MISS = 'The rule found no such line there. Compare its wording with the printed page, and mark any running head or page number still read aloud as decoration.'
@@ -158,11 +159,13 @@ KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what 
     (re.compile(r'^(?:/S|retype) '), ('change of tag type', 'changes of tag type')),
     (re.compile(r'^alt '), ('alt text', 'alt texts')),
     (re.compile(r'^actual_text '), ('spoken text', 'spoken texts')),
-    (re.compile(r'^/Lang '), ('language', 'languages')),
+    (re.compile(r'^(?:/Lang|lang) '), ('language', 'languages')),
     (re.compile(r'^off-page text'), ('text outside the page', 'texts outside the page')),
     (re.compile(r'^merge'), ('joining of two tags', 'joinings of two tags')),
+    (re.compile(r'^join '), ('line to join to a heading', 'lines to join to a heading')),
     (re.compile(r'^table'), ('table change', 'table changes')),
     (re.compile(r'^flatten '), ('list to turn into paragraphs', 'lists to turn into paragraphs')),
+    (re.compile(r'^keep_lists '), ('list to keep as a list', 'lists to keep as lists')),
     (re.compile(r'^heading_groups '), ('line that a person made a heading', 'lines that a person made headings')),
     (re.compile(r'^toc'), ('contents page', 'contents pages')),
     (re.compile(r'^rolemap'), ('tag name', 'tag names')),
@@ -173,6 +176,12 @@ KINDS = (  # the kinds of decision apply.py refuses: (its line in the log, what 
         re.compile(r'^figures_stay'),
         ('choice to leave a figure or table where it is read', 'choices to leave a figure or table where it is read'),
     ),
+    (re.compile(r'^page(?:_figures| treated as text)'), ('picture of a whole page', 'pictures of whole pages')),
+    (re.compile(r'^ocr_(?:words|places) '), ('reading of a misread word', 'readings of misread words')),
+    (re.compile(r'^untagged '), ('rule for text without a tag', 'rules for text without a tag')),
+    (re.compile(r'^caption'), ('caption', 'captions')),
+    (re.compile(r'^figure order'), ('place of a figure', 'places of figures')),
+    (re.compile(r'^rule_headings '), ("choice on a rule's heading", "choices on a rule's headings")),
 )
 
 
@@ -211,6 +220,50 @@ REFUSED = [
         (r'^the audit finds no section read out of place', 'no section was found out of place there'),
         (r'^unknown style', 'the document has no such style'),
         (r'^no place between two whole paragraphs', 'there is no place between two whole paragraphs at its page'),
+        (
+            r'^not a single-run figure listed in the digest',
+            'only a figure drawn as one image can be hidden as decoration',
+        ),
+        (r'^not a list or table listed in the digest', 'no such list or table was found in the PDF'),
+        (r'^not a table listed in the digest', 'no such table was found in the PDF'),
+        (r'^not a page listed in page_figures', 'no picture that fills this page was found'),
+        (r'^(?:unknown obj|no such object|not an object in the file)', 'no such item was found in the PDF'),
+        (r'^unknown id', 'no such word was found in the OCR text'),
+        (r'^unknown keys?\b', 'it is no kind of decision that the pipeline knows'),
+        (r'^no such form', 'no such word was found in the PDF'),
+        (
+            r'^(?:its image was not sent|a blank picture whose image was not sent)',
+            'the AI wrote it without seeing the picture',
+        ),
+        (r'^its page image was not sent', 'the AI wrote it without seeing the page'),
+        (r'^its word sheet was not sent', 'the AI did not see this word'),
+        (
+            r'^(?:rule )?needs "?regex',
+            'it says neither what text it is for nor that the text is inside a figure',
+        ),
+        (r'^bad regex', 'its text pattern is not valid'),
+        (r'^band must be', 'it does not say where on the page the text stands'),
+        (r'^(?:not a BCP 47|language tag not allowed)', 'it does not name a language that the pipeline can use'),
+        (r'^style not in RoleMap', 'no tag of that name is in the document'),
+        (r'^marked content not found', 'the text it names was not found on the page'),
+        (r'^(?:run not in tree|entry not found)', 'the text it names is in no tag'),
+        (r'^ActualText on a tiny glyph image', 'a person gives a small symbol inside the text its spoken text'),
+        (r'^some untagged text is inside a form XObject', 'some of the text belongs to a reused drawing'),
+        (r'^not wrapped in a Reference', 'the entry could not be tied to its page number'),
+        (r'^(?:type|target) not allowed', "a tag can't be given that type"),
+        (r'^not a [Ff]igure or empty alt', 'the tag is not a figure, or the alt text is empty'),
+        (r'^not a Figure', 'the tag is not a figure'),
+        (r'^(?:not an object$|not a \{|a value of the wrong kind)', 'it is not in the expected form'),
+        (r'^(?:header_rows|title_rows) and ', 'it does not give a number of rows and columns from 0 to 3'),
+        (r'^group_rows and ', "it names rows that the table doesn't have"),
+        (r'^passages must be a list', 'it does not say which passage of the page it is for'),
+        (r'^kind is haw', 'the pipeline does not read this kind of page'),
+        (r'^run \(MCID\) not', 'it does not say which text it is for'),
+        (r'^standard tag style', 'it does not say which pages it is for'),
+        (
+            r'^[A-Z]\w*(?:Error|Exception|Warning)\b',
+            'the step stopped with an unexpected error, so a person inspects the PDF and the run log',
+        ),
         (r'^the figure to leave where it is was not found', 'the figure or table was not found on that page'),
         (
             r'^\S+ has no place inside a table',
@@ -289,7 +342,12 @@ def refused_counts(items):
     return ' · '.join(f'{n:,} {k[n != 1]} ({w})' for (k, w), n in c.most_common())
 
 
+NOT_USED = ('A decision by the AI was not used', '{n} decisions by the AI were not used')
 DROPPED = {  # the validator's `where`: (one, several, what a person does)
+    'artifacts.elements': (
+        *NOT_USED,
+        'Look at each on its page. Mark those that are only decoration as decoration in the PDF.',
+    ),
     'artifacts.text_rules': (
         'A rule for hiding running heads or page numbers was not used',
         '{n} rules for hiding running heads or page numbers were not used',
@@ -333,11 +391,7 @@ def counted_elsewhere(detail: str, record: dict[str, Any], tags_listed: bool) ->
 
 
 def dropped(where):
-    return (
-        DROPPED.get(where)
-        or DROPPED.get(str(where).split('[')[0])
-        or ('A decision by the AI was not used', '{n} decisions by the AI were not used', 'Check the pages named.')
-    )
+    return DROPPED.get(where) or DROPPED.get(str(where).split('[')[0]) or (*NOT_USED, 'Check the pages named.')
 
 
 TOPIC = {
@@ -359,6 +413,80 @@ def item_pages(d):
         sorted(range(ps[0], ps[1] + 1))
         if str(d.get('where')) == 'move_section' and len(ps) == 2 and ps[0] <= ps[1] <= ps[0] + 2000
         else sorted(ps)
+    )
+
+
+TAG_NUMBER = re.compile(r'^\s*\d+ \d+(?: R)?\s*$')  # the number of a tag in the PDF: nobody can look it up
+
+
+def audit_pages(digest: dict[str, Any]) -> dict[str, int]:
+    """{a tag: its page} from the audit's lists of tags and of figures: neither names them all. A tag that the two put on different pages is left
+    out, since its page is not certain."""
+    found: dict[str, set[int]] = {}
+    for listed in ('elements', 'figures'):
+        for row in digest.get(listed) or []:
+            if isinstance(row, dict) and isinstance(row.get('obj'), str) and _is_page(row.get('page')):
+                found.setdefault(row['obj'], set()).add(row['page'])
+    return {tag: pages.pop() for tag, pages in found.items() if len(pages) == 1}
+
+
+def _is_page(value: object, count: int | None = None) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= (count or value)
+
+
+def with_pages(dropped: list[Any], digest: dict[str, Any], count: int | None) -> list[Any]:
+    """The dropped decisions, with `pages` for each that names a tag and no page: the audit's page of that tag, which nothing can tell once the
+    working files are gone. A copy: the validator's own words stay as they are. count: the PDF's page count."""
+    at = audit_pages(digest or {})
+    out = []
+    for row in dropped or []:
+        item = row.get('item') if isinstance(row, dict) else None
+        tag = item.get('obj') if isinstance(item, dict) else item  # some lists of the work order name the tag only
+        page = at.get(tag) if isinstance(tag, str) else None
+        if page is not None and _is_page(page, count) and not item_pages(row):
+            row = {**row, 'pages': [page]}
+        out.append(row)
+    return out
+
+
+NOT_LINKS = re.compile(
+    r'unresolved, (of which \d+ (?:is|are) )?not (?:a link|links)\b'
+)  # unresolved_links() says it; headline() and to_do() read it
+
+
+def places(tree: dict[str, Any], key: str, cite: Callable[[list[int]], str]) -> str:
+    """ " (PDF 272, PDF 278 and 3 more pages)": where the findings of one kind are, by verify.py's record of the tag tree (lib/verifypages.py), or ''
+    for a record without the places. cite: words for a list of pages."""
+    count = lambda name: n if _is_page(n := tree.get(name)) else 0
+    listed = tree.get(f'{key}_pages')
+    pages = [p for p in listed if _is_page(p)] if isinstance(listed, list) else []
+    more, nowhere = count(f'{key}_pages_more'), count(f'{key}_unlocated')
+    said = cite(pages) if pages else ''
+    if pages and more:
+        said += f' and {more:,} more page{"" if more == 1 else "s"}'
+    if nowhere:
+        said += ('; ' if said else '') + f'the page of {nowhere:,} is not known'
+    return f' ({said})' if said else ''
+
+
+def unresolved_links(tree: dict[str, Any], cite: Callable[[list[int]], str]) -> str:
+    """The detail of the row "Every link tied to its text and described". An annotation that is no link, such as a drawn line, is said to be one:
+    nobody finds a link there."""
+    nc = lambda name: 'not counted' if tree.get(name) is None else tree[name]
+    other = tree.get('annotations_unresolved_nonlink')
+    if not _is_page(other):
+        other = ''
+    elif other == tree.get('annotations_unresolved'):
+        other = ', not a link' if other == 1 else ', not links'
+    else:
+        other = f', of which {other} {"is not a link" if other == 1 else "are not links"}'
+    return ' · '.join(
+        f'{nc(key)} {words}{places(tree, key, cite)}'
+        for key, words in (
+            ('annotations_unresolved', f'unresolved{other}'),
+            ('annotations_without_Contents', 'without description'),
+            ('stale_OBJRs', 'pointing to no annotation'),
+        )
     )
 
 
@@ -474,6 +602,12 @@ def _and(xs):
     return ', '.join(xs[:-1]) + ' and ' + xs[-1] if len(xs) > 1 else ''.join(xs)
 
 
+HIDING_ROW = re.compile(
+    r'^(?:running (?:head|foot) )?"(.+?)"(?= )', re.I | re.S
+)  # the log's row for one hiding rule: its label
+HEAD_OR_NUMBER = re.compile(r'\b(the|any) running head or page number\b')
+
+
 def whys(what, reasons, n_pages=0):
     """The grey note under one of the pipeline's rows: its reasons in plain words, each once."""
     if what == 'caption' and len(reasons) > 1:
@@ -483,7 +617,11 @@ def whys(what, reasons, n_pages=0):
         out.append('The pages listed are the ones to check.')
     if n_pages > 100 and any(x == MISS for x in out):
         out.append(f'The rule covers {n_pages:,} pages, so look at a few of them first.')
-    return said_once(' '.join(out))
+    said = said_once(' '.join(out))
+    rule = HIDING_ROW.match(str(what))
+    if rule and topics.names_other_text(rule[1]):
+        said = HEAD_OR_NUMBER.sub(lambda found: 'this text' if found[1] == 'the' else 'any such text', said)
+    return said
 
 
 def no_unplaced(t):
@@ -638,6 +776,8 @@ def headline(name, d):
         ]
         if said:
             return f'Work order not approved: {", ".join(said)} (reviewed by {d.split(" · ")[0]})'
+    if name.startswith('Every link tied') and NOT_LINKS.search(d):
+        return f'Annotations not tied to a tag: {d}'
     if name == 'Empty tags removed when proven empty':
         g = lambda p: int(m[1]) if (m := re.search(rf'(?:^| · )(\d+) {p}', d)) else 0
         gone, kept, lost = g('removed'), g('kept'), g(r'empty heading\(s\) with no heading text')
@@ -692,8 +832,19 @@ LEVELS = 'Change the level of a heading in "Review again". "Add a decision" ther
 FONTS = 'Ask the publisher for a PDF with the missing fonts in it, or embed them with Adobe Acrobat. Where a font has no character map, listen to its pages.'
 TREE = 'Look at the places listed under "Details", and correct their tags in the PDF where it is required.'
 LANGUAGE = 'Set the main language of the book under "Document" in "Review again".'
+HAN_LANGUAGE = 'Choose the language of each on the review page\'s "Languages" section.'
+WORDS_LANGUAGE = (
+    'Look at the words listed, and set their language under "Languages" on the review page or in the PDF\'s tags.'
+)
+# without the language step, the review page's "Languages" section lists no words: what to do instead (the first as lib/todo.py says it)
+NO_LANGUAGE_STEP = {
+    HAN_LANGUAGE: 'This requires a new run of the original PDF with the language step turned on. The language is then chosen on the review page.',
+    WORDS_LANGUAGE: _tags('Look at the words listed, and correct their language'),
+}
 RUN = 'The check did not run. Process the book again to check it.'
 NO_OCR = 'Compare these pages with the scan, and note in the accessibility evaluation what is wrong or missing.'  # a book whose review page has no "OCR Text" section
+TIE = 'Tie each link to its own words, with a description,'
+ANNOTATIONS = 'Check each unresolved annotation and its tag association in the Tags panel. One that is not a link may be a line, a shape or a comment.'
 DO = (  # what a person does about each kind of row, by the start of its `src` (lib/glance.py); the first that fits. #227: every kind has one (tests/test_deferred_list.py)
     # the safety checks and the approvals
     (
@@ -891,9 +1042,10 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     (('No empty tags',), _tags('Remove the empty tags that nothing requires')),
     (('No link whose only text is a URL', 'Link text: '), _tags('Give each link words that say where it leads')),
     (
-        ('Every link tied', 'No link nested', 'vera:7.18.5', 'vera:2.4.9'),
-        _tags('Tie each link to its own words, with a description,'),
+        ('No link nested',),
+        f'In the Tags panel, move the inner link out of the other link. Check that each link contains the words that belong to it. {BACK[0].upper()}{BACK[1:]}.',
     ),
+    (('Every link tied', 'vera:7.18.5', 'vera:2.4.9'), _tags(TIE)),
     (('vera:7.18.4', 'vera:4.1.2-'), 'Give each form field a name that says what to fill in, in Adobe Acrobat.'),
     (
         ('Tab order follows', 'vera:7.18.3'),
@@ -929,10 +1081,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
         'Compare the title and the language with the title page, and change them under "Document" in "Review again".',
     ),
     (tuple(f'vera:{r}' for r in sorted(verarules.NO_LANGUAGE)), LANGUAGE),
-    (
-        ('Language ', 'vera:7.2-'),
-        'Look at the words listed, and set their language under "Languages" on the review page or in the PDF\'s tags.',
-    ),
+    (('Language ', 'vera:7.2-'), WORDS_LANGUAGE),
     (('Reading order: ', 'wcag:1.3.2'), ORDER),
     # the pipeline's own rows
     (
@@ -941,7 +1090,7 @@ DO = (  # what a person does about each kind of row, by the start of its `src` (
     ),
     (('Model reply held one work order',), "Review the AI's decisions with care: only one of its answers was used."),
     (('veraPDF', 'vera:'), TREE),
-    (('exec:han',), 'Choose the language of each on the review page\'s "Languages" section.'),
+    (('exec:han',), HAN_LANGUAGE),
     (
         ('exec:Possible running heads on one page only',),
         'Compare them with the page, and mark the running heads among them as decoration in the PDF.',
@@ -983,9 +1132,9 @@ def _fits(k, s):
     )  # 7.2-3 is not 7.2-30
 
 
-def to_do(x, ocr=True):
+def to_do(x, ocr=True, languages=True):
     """What a person does about one row: a fixed sentence for its kind (DO), or '' where the row's own note says it. The AI's rows are its own words.
-    ocr: the review page has an "OCR Text" section for this book."""
+    ocr: the review page has an "OCR Text" section for this book; languages: the language step ran, so its "Languages" section lists word forms."""
     src, text, note = str(x.get('src') or ''), x['text'], x.get('note') or ''
     if x['kind'] == 'ai' or src.startswith('ai:'):
         return ''
@@ -1002,6 +1151,9 @@ def to_do(x, ocr=True):
         return 'veraPDF has to be installed on this computer. Then process the book again.'
     if re.search(r'\b(?:not checked|not run)\.?$', text):
         return RUN
+    if k.startswith('Every link tied') and (m := NOT_LINKS.search(text)):
+        links = m[1] or re.search(r'[1-9]\d* (?:without description|pointing to no annotation)', text)
+        return f'{ANNOTATIONS} {_tags(TIE) if links else f"{BACK[0].upper()}{BACK[1:]}."}'
     if k == 'OCR text reviewed by a person':
         if 'waiting for a language reader' in text:
             return 'A person who reads the language records the verdict in the review page\'s "OCR Text" section.'
@@ -1012,6 +1164,8 @@ def to_do(x, ocr=True):
         t = t.replace(
             'The left page must be read before the right one', 'The right page must be read before the left one'
         )  # a vertical book
+    if not languages:
+        t = NO_LANGUAGE_STEP.get(t, t)
     return NO_OCR if not ocr and '"OCR Text"' in t else t
 
 
@@ -1044,9 +1198,9 @@ def structure_to_do(text):
     )
 
 
-def advised(x, ocr=True):
-    """The row's note with what to do at its end, once."""
-    note, t = x.get('note') or '', to_do(x, ocr)
+def advised(x, ocr=True, languages=True):
+    """The row's note with what to do at its end, once. ocr, languages: as to_do() reads them."""
+    note, t = x.get('note') or '', to_do(x, ocr, languages)
     if x['text'].startswith('Structure to check: ') and (s := structure_to_do(x['text'])):
         note = note.replace('Correct the tags in the PDF.', s)
     if NO_ALT in x['text'] and x['text'].startswith('Work-order decisions'):

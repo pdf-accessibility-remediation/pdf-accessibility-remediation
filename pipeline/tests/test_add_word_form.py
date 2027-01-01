@@ -567,7 +567,10 @@ def test_select_all_then_untick_one_records_the_ids(tmp_path):
     import test_dates
 
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) LADD.all = false; return; }" in page
+    assert (
+        "if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) { LADD.all = false; LADD.picked = langAddPicked(); } return; }"
+        in page
+    )
     assert "if (e.target.matches('.lang-row-places input[data-pid]'))" in page and 'delete box.dataset.all;' in page
     assert (
         'const pv = langAddValue(picked, LADD.all, r)' in page and 'langAddValue(picked, !!box.dataset.all, r)' in page
@@ -2058,7 +2061,7 @@ def test_round24_page_items():
     assert 'const LANG_TICK_FIRST = \'Select the places to tag first, or "Select all".\';' in p
     assert '\'<span class="lang-meta lang-tickmsg" role="status"></span>\'' in p
     assert 'if (langNeedsTicks(id)) { sel.value = langOwnNow(id); return; }' in p  # focus stays on the list
-    assert 'if (langNeedsTicks(id)) { f.focus(); return; }' in p  # "Custom tag" too
+    assert 'if (langNeedsTicks(id)) { if (stay()) f.focus(); return; }' in p  # "Custom tag" too
     assert (
         '\'<div class="lang-bar"><button type="button" data-lang="vall">Select all</button> <button type="button" data-lang="vnone">Clear all</button> \''
         in p

@@ -6,6 +6,7 @@ carries the original call's cost, model, prompt and date, marked as from that ca
     of_record(rec, here=None)  {cost_usd, model, prompt_file, prompt_sha256, date} of the call, or None when none is found
     carried(rec)               what a saved reply takes with it into a later reuse ({'original_call': …} or {})
     summary(rec, here=None)    record.json `ai_call`: the call, its cost per page, and whether this run reused it
+    in_run(rec, R, prev)       the same as report.py records it, with `cost_not_all_read` when a part of the PDF's costs can't be read
     words(ai)                  the call in plain words for a person: (cost line, model and instructions line)
 
 A run with no call at all (decide.py --no-model, run.no_model: a PDF edited by hand, brought back for review) is $0 and
@@ -20,7 +21,9 @@ A run that made figure requests (issue #63) counts them all in its cost, and add
 and the first request's note (figure_calls), so a replay of a replay still names both prompts.
 """
 
-import os, json, glob
+import glob, html, json, os
+from typing import Any
+from lib import costread
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # pipeline/: response_from is written relative to it
 
@@ -38,10 +41,9 @@ def _real(rec):
     run = rec.get('run') or {}
     if run.get('response_from'):
         return None
-    cost = (
-        rec.get('cost_total_usd') if rec.get('cost_total_usd') is not None else (run.get('usage') or {}).get('cost_usd')
-    )
-    if cost is None:
+    total = rec.get('cost_total_usd')
+    cost = total if total is not None else ((costread.RUN(run)[0] or {}).get('usage') or {}).get('cost_usd')
+    if not costread.is_cost(cost):  # none, or one that can't be read
         return None
     return {
         'cost_usd': cost,
@@ -107,9 +109,14 @@ def carried(rec):
 
 
 def summary(rec, here=None):
-    """record.json `ai_call`: the stored one when the record has it, else worked out now (a record made before)."""
+    """record.json `ai_call`: the stored one when the record has it, else worked out now (a record made before). A cost that can't be read is not
+    recorded: never shown as an amount."""
     if isinstance(rec.get('ai_call'), dict):
-        return rec['ai_call']
+        ai = rec['ai_call']
+        cost, per_page = ai.get('cost_usd'), ai.get('cost_per_page_usd')
+        if cost is not None and not costread.is_cost(cost):
+            return {**ai, 'cost_usd': None, 'cost_per_page_usd': None}
+        return ai if per_page is None or costread.is_cost(per_page) else {**ai, 'cost_per_page_usd': None}
     if (rec.get('run') or {}).get(
         'no_model'
     ):  # decide.py --no-model (a PDF edited by hand): there was no work-order call
@@ -139,7 +146,7 @@ def summary(rec, here=None):
         return out
     oc = of_record(rec, here) or {}
     pages = (rec.get('document') or {}).get('pages')
-    cost = oc.get('cost_usd')
+    cost = oc.get('cost_usd') if costread.is_cost(oc.get('cost_usd')) else None
     # a replay's run.model is already the reply's own (decide.py takes it from the meta); its prompt_file is today's, never shown
     return {
         'cost_usd': cost,
@@ -153,14 +160,73 @@ def summary(rec, here=None):
     }
 
 
+def in_run(rec: dict[str, Any], R: str, prev: dict[str, Any] | None = None) -> dict[str, Any]:
+    """summary() for the record that report.py writes in run folder R. When a part of what the PDF has cost can't be read, it says so for good:
+    nothing in the record alone would. prev: the earlier record, when a review is applied again."""
+    ai = summary(rec)
+    if costread.unreadable(R) or costread.is_part((prev or {}).get('ai_call')):
+        ai = {**ai, 'cost_per_page_usd': None, costread.NOT_ALL: True}
+    return ai
+
+
 def money(x):
     """$0.256, or $0.0006 for an amount under a cent (a cost per page)."""
     return f'${x:.3f}' if x >= 0.01 or x == 0 else f'${x:.4f}'
 
 
+def cost_cell(cost: float | None, pages: int | None, unread: bool) -> str:
+    """The "AI Cost" of one PDF in summary.html, as HTML. unread: a part of what the PDF has cost can't be read."""
+    from lib import costs
+
+    if unread:  # what a page costs isn't known then
+        return (
+            costs.COST_NOT_KNOWN if cost is None else f'{money(cost)}<br><span class="note">{costs.NOT_ALL_READ}</span>'
+        )
+    if cost is None:
+        return 'not recorded'
+    return money(cost) + (f'<br><span class="note">{money(cost / pages)} per page</span>' if pages else '')
+
+
+def part_words(ai: dict[str, Any], cost: str) -> str:
+    """The cost words, when a part of what the PDF has cost can't be read: never $0, and an amount is said to be only a part."""
+    if not costread.is_part(ai):
+        return cost
+    from lib import costs
+
+    return f'{cost}, {costs.NOT_ALL_READ}' if ai.get('cost_usd') else costs.COST_NOT_KNOWN
+
+
+def batch_note(B: str) -> str:
+    """summary.html's paragraph about the damaged cost records of a batch, as HTML; '' without any."""
+    from lib import costs, damage
+
+    if not costs.batch_unreadable(B):
+        return ''
+    said = damage.batch_costs(B)
+    return f'<p><strong>{html.escape(said.heading)}:</strong> {html.escape(said.meaning)}</p>'
+
+
 def words(ai):
     """(cost words, model words) for a person. Cost: "$0.256 ($0.0006 per page)", with "from the original call on October 26,
-    2026" when this run reused the reply; "not recorded" when no original cost is known."""
+    2026" when this run reused the reply; "not recorded" when no original cost is known; "not known (damaged record)", or an amount "not
+    including some charges in a damaged record", when a file of costs is damaged."""
+    cost, model = _words(ai)
+    return part_words(ai, cost), model
+
+
+def hand_edit_line(ai: dict[str, Any]) -> str:
+    """The cost of a PDF edited by hand, for the top of its report: no AI wrote its work order, but the AI may have checked the edit, and that cost can
+    be damaged."""
+    check = ai.get('cost_usd')
+    said = 'AI cost $0 for the work order' + (f"; the AI's check of the hand edit cost ${check:.3f}" if check else '')
+    if not costread.is_part(ai):
+        return said
+    from lib import costs
+
+    return f'{said}, {costs.NOT_ALL_READ}' if check else f'{said}; other AI cost {costs.COST_NOT_KNOWN}'
+
+
+def _words(ai):
     from lib import dates as D
 
     if ai.get('no_model') and ai.get('hand_edit_check'):  # #100

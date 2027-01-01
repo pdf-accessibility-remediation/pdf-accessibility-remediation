@@ -216,7 +216,28 @@ PAIRS = [  # (the row that stays, the one that goes in, [one that must stay apar
         it('dropped:move_section', 'A section was left', [20, 21]),
         [it('dropped:move_section', 'A section was left', [20, 22])],
     ),
+    (
+        it('check:The pipeline applied every decision', 'Work-order decisions not applied: 3 texts', [2, 3]),
+        it('exec:running head "repeated table header" (rule 1) left visible on PDF 2', 'Left visible', [2]),
+        [
+            it('exec:running head "repeated table header" (rule 1) left visible on PDF 3', 'Left visible', [3]),
+            it('exec:running head "repeated table header" (rule 1) left visible on PDF 2', 'Left visible', [2, 3]),
+            it('exec:running head "repeated table header" (rule 1) left visible on PDF 2', 'Left visible'),
+            it('exec:running foot "page number" (rule 1) left visible on PDF 2', 'Left visible', [2]),
+            it('exec:running head "repeated table header" was not hidden on PDF 2', 'Not found', [2]),
+        ],
+    ),
 ]
+# the refused decisions of the last pair: the label with its page, one with another label, one that names the tag only, and one that hides nothing
+REFUSED = {
+    'rejected': [
+        {'op': 'artifact Repeated table header (42, 0)', 'why': 'x', 'page': 2},
+        {'op': 'artifact folio (44, 0)', 'why': 'x', 'page': 3},
+        {'op': 'artifact 45 0', 'why': 'x', 'page': 3},
+        {'op': 'alt repeated table header (46, 0)', 'why': 'x', 'page': 3},
+    ],
+    'failed': None,
+}
 copy = lambda x: json.loads(json.dumps(x))
 
 
@@ -227,7 +248,7 @@ def test_the_cases_cover_every_pair():
 
 @pytest.mark.parametrize('keep, drop, apart', PAIRS, ids=[f'{k["src"][:30]} < {d["src"][:24]}' for k, d, _ in PAIRS])
 def test_a_pair_is_joined_only_when_it_is_the_same_problem(keep, drop, apart):
-    out, joined = J.join([copy(drop), copy(keep)])  # in either order
+    out, joined = J.join([copy(drop), copy(keep)], log=REFUSED)  # in either order
     assert [x['src'] for x in out] == [keep['src']] and [(k['src'], d['src']) for k, d in joined] == [
         (keep['src'], drop['src'])
     ]
@@ -237,8 +258,18 @@ def test_a_pair_is_joined_only_when_it_is_the_same_problem(keep, drop, apart):
         and set(out[0]['pages']) == {*keep['pages'], *drop['pages']}
     )  # its words, link and pages stay
     for other in apart:
-        out, joined = J.join([copy(keep), copy(other)])
+        out, joined = J.join([copy(keep), copy(other)], log=REFUSED)
         assert (len(out), joined) == (2, []), other
+
+
+def test_a_rule_that_was_not_carried_out_is_one_row():
+    keep, drop, _apart = PAIRS[-1]
+    noted = {**drop, 'text': '"repeated table header" left visible on PDF 2', 'note': 'It was left.'}
+    ((row,), _joined) = J.join(copy([keep, noted]), lambda ps: f'PDF {ps[0]}', REFUSED)
+    assert row['note'] == '"repeated table header" left visible on PDF 2. It was left.'
+    assert J.sources(row) == ['check', 'executor']
+    for log in (None, {}, {'rejected': [], 'failed': []}):  # nothing says that its tags were refused
+        assert len(J.join(copy([keep, drop]), log=log)[0]) == 2
 
 
 def test_no_other_row_goes_into_another():
@@ -944,7 +975,7 @@ def test_what_apply_py_refused_is_counted_by_kind_with_its_pages(tmp_path):
     )
     assert x['pages'] == [4, 6, 9]
     assert (
-        "2 texts to hide as running heads, page numbers or other decoration (the tag holds more than that one piece of text) · 1 alt text (it repeats the page's own text) · 1 change of tag type (KeyError)"
+        "2 texts to hide as running heads, page numbers or other decoration (the tag holds more than that one piece of text) · 1 alt text (it repeats the page's own text) · 1 change of tag type (the step stopped with an unexpected error, so a person inspects the PDF and the run log)"
         in x['text']
     )
 

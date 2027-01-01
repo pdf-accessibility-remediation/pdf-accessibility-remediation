@@ -24,7 +24,7 @@ they were written for). A choice is carried into a new session only onto the ite
 """
 
 import os, re, sys, copy, json, uuid, fcntl, shutil, hashlib, datetime, subprocess, tempfile, threading, time
-from . import core, ahead, approvals, leftasis, madetext, restorelines
+from . import core, ahead, approvals, leftasis, madetext, notices, restorelines
 from lib import (
     digestfit,
     headgroups,
@@ -34,12 +34,15 @@ from lib import (
     labeljoin,
     latetext,
     ocrpages,
+    plainerrors,
     tablereview,
     textpages,
+    topics,
     morenumbers,
     autoclear,
     c2groups,
 )
+from lib.staffwords import PERSISTS, REPORT
 from lib import captionlevels  # #227: a caption whose level differs from its card in the current result
 
 HERE = core.HERE  # pipeline/
@@ -164,7 +167,7 @@ class Damaged(Refused, ValueError):
         n = [f'Session {int(i)}' for i in x.sids]
         super().__init__(
             f"The record of {' and '.join([', '.join(n[:-1]), n[-1]] if len(n) > 1 else n)} of this book can't be read, so this can't be done now. "
-            'Nothing was changed. Whoever looks after the app can check it.'
+            f'Nothing was changed. {REPORT}'
         )
 
 
@@ -177,7 +180,7 @@ FALLBACK = (
 # the same for the app's pages (library staff): no command there; it is in the job's log and in docs/review-again.md
 FALLBACK_PAGE = (
     "This run can't be reviewed again: the pipeline has changed since it was made. A new run of the book from "
-    'its saved AI reply is needed (free, no AI request); whoever looks after the app can make it.'
+    'its saved AI reply is required instead (free, no AI request): select "New run from the saved reply". ' + PERSISTS
 )
 
 
@@ -390,7 +393,9 @@ def replay_to(R, D):
     try:
         replay.export(rec, reply)
         replay.copy_intake(os.path.join(R, '_intake'), os.path.join(D, '_intake'))
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except OSError as exc:
+        raise Refused(plainerrors.failed("The saved reply couldn't be copied into the new run", exc)) from exc
+    except (ValueError, TypeError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     import shlex
 
@@ -671,12 +676,12 @@ def next_id(R):
 
 
 FULL = (
-    "This book has 999 review sessions, the most one book can keep, so a new one can't be started. Nothing was changed. Whoever looks after "
-    'the app can check it.'
+    "This book has 999 review sessions, the most one book can keep, so a new one can't be started. Nothing was changed. "
+    + REPORT
 )
 LOST = (
     "The records of this book's earlier review sessions are missing, so a new review can't start: it would have no history to rest on. "
-    'Nothing was changed. Whoever looks after the app can restore them from a backup.'
+    'Nothing was changed. The records can only be restored from a backup, outside the app. ' + REPORT
 )
 
 
@@ -765,6 +770,26 @@ def add_names(R, data):
     ids = set((s.get('set_in') or {}).values()) | pressed_ids(s.get('start'))
     s['set_by'], s['set_on'] = reviewers(R, ids), reviewers(R, ids, 'finished')
     s['quote_unseen'] = core.quotes_unseen(data.get('items') or [], s)
+    add_notices(R, data)
+
+
+def result_version(R: str, rec: dict) -> tuple[str, str | None]:
+    """The current result's name, and the sha256 that the session it came from recorded for its PDF (None: none was)."""
+    sid = current_id(rec)
+    return label(sid), ((session(R, sid) or {}).get('version') or {}).get('pdf_sha256')
+
+
+def add_notices(R: str, data: dict) -> None:
+    """What a reopened review says about the finished PDF (notices.py), read anew: the file can be replaced after the review was opened."""
+    s = data.get('session')
+    if isinstance(s, dict):
+        s.update(notices.now(R, lambda rec: result_version(R, rec)) if s.get('reopened') else notices.none())
+
+
+def read_anew(folder: str, R: str, data: dict) -> None:
+    """What can have changed since the review was opened, put into the page's data each time the page is served. folder: the review's own."""
+    core.hand_edit_ai(folder, data)
+    add_notices(R, data)
 
 
 def decision_list(items, decisions, by=None, now=None, auto=()):
@@ -779,6 +804,8 @@ def decision_list(items, decisions, by=None, now=None, auto=()):
             continue  # #227 (291): a suggestion nobody decided
         st = core._status(it, d, auto)
         lab = it['label'] if isinstance(it['label'], str) else json.dumps(it['label'], ensure_ascii=False)
+        if it.get('key') in ('artifacts', 'adopt_orphans'):
+            lab = topics.staff_label(lab) or lab  # a review opened before its cards had the rule's name in plain words
         own = it.get('key') == 'alt' and d.get('kept') is True and d.get('value') == it.get('ai')
         sid = pressed_in(d)
         kept = (
@@ -1237,8 +1264,8 @@ def history_blocked(R, rec):
 
 
 SAVE_WAITING = (
-    "Saving a new version of this book was interrupted, and it waits until the book's review records can be read again. Whoever looks "
-    "after the app can restore them; the save then finishes. Until then this version can't be marked as shipped."
+    "Saving a new version of this book was interrupted, and it waits until the book's review records can be read again. The save finishes "
+    "once they are restored. Until then this version can't be marked as shipped."
 )
 
 
@@ -1261,7 +1288,7 @@ def may_reopen(R, rec, src=None, discard_open=False):
     ):
         raise Refused(
             f"The record of Session {int(cur)}, which made the current result, is missing or incomplete, so a review can't carry on from it. "
-            'Nothing was changed. A review can still start from a previous session or from the beginning; whoever looks after the app can check it.'
+            f'Nothing was changed. A review can still start from a previous session or from the beginning. {PERSISTS}'
         )
     if src is not None and src != 'ai':
         want = f'{int(src):03d}' if str(src).isdigit() else str(src)
@@ -1504,6 +1531,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
         'ocr': ocr_info(R, rec),
         'reopened': True,
     }
+    add_notices(R, data)
     save(p['items'], data)
     core.auto_rows(p['dir'], data, ai, digest, R)  # read now, so that the page opens at once
     ahead.ready(p['dir'], R, groups=False)  # a person is waiting for the page
@@ -1686,21 +1714,27 @@ REVIEW_SCRIPTS = ('review_workorder.py', 'review_ocr.py')  # the processes that 
 
 def command_of(pid):
     """The command line of a live process, '' when it has ended, None when it cannot be told (no ps)."""
-    try:
-        os.kill(int(pid), 0)
-    except ProcessLookupError:
-        return ''
-    except PermissionError:
-        pass
-    except (TypeError, ValueError, OverflowError):
+    if not _there(pid):
         return ''
     try:
         r = subprocess.run(
             ['ps', '-p', str(int(pid)), '-ww', '-o', 'command='], capture_output=True, text=True, timeout=10
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return None
-    return r.stdout.strip() if r.returncode == 0 else ''
+    found = r.stdout.strip() if r.returncode == 0 else ''
+    return found or (None if _there(pid) else '')  # ps found nothing: it ended meanwhile, or ps itself failed
+
+
+def _there(pid):
+    """Whether the system has a process of this number (one that ended and wasn't collected yet included)."""
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, TypeError, ValueError, OverflowError):
+        return False
+    except PermissionError:
+        pass
+    return True
 
 
 def review_process(pid):

@@ -35,7 +35,7 @@ unreadable; and an entry whose resend was needed (`resend` set: its unreached fo
 
 import os, sys, json, time, tempfile
 
-from lib import applysource
+from lib import applysource, langrecord
 
 NAME = 'ai_outcome.json'
 OVERRIDE = 'ai_override.json'
@@ -204,7 +204,7 @@ def status(R, A=None):
     # the language step
     o = outcome(R, 'language')
     why = o.get('why')
-    run = _load(os.path.join(R, 'language_run.json'))
+    run = langrecord.record(R)
     est = _load(os.path.join(R, 'language_estimate.json')) or {}
     st = None
     if why in ('cap', 'book'):
@@ -455,7 +455,7 @@ def keep_models(R):
         return
     stop = applysource.stopped_for_retry(R)
     env = dict(stop.get('env', {}))
-    lang = language_model(_load(os.path.join(R, 'language_run.json')))
+    lang = language_model(langrecord.record(R))
     page = page_model(_load(os.path.join(R, 'page_reads_run.json')))
     now = {
         **({'LANGUAGE_MODEL': lang} if lang and env.get('LANGUAGE_MODEL', lang) != lang else {}),

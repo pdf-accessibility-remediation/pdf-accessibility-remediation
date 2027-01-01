@@ -23,21 +23,16 @@ review.html keeps only the links that work inside the ZIP (zip_page()).
 
 import os, re, io, html, hashlib, zipfile, datetime, unicodedata
 from lib import release as REL, dates as D, runlock, glance as G
+from lib.staffwords import REPORT
 from review import sessions as S, manual as M
 from . import config, manualpage as MP
 
 # a download's own words (review 20 L1): never the Record page's "…so no check can be recorded for it"
-CHANGED = "The book's PDF has changed since this report was made, so it can't be downloaded as this version. Whoever looks after the app can check it."
-MISSING = "The book's remediated PDF is missing, so it can't be downloaded. Whoever looks after the app can check it."
-EARLIER_CHANGED = (
-    "The PDF of this previous version has changed since it was made, so it can't be downloaded as that version. "
-    'Whoever looks after the app can check it.'
-)
+CHANGED = f"The book's PDF has changed since this report was made, so it can't be downloaded as this version. {REPORT}"
+MISSING = f"The book's remediated PDF is missing, so it can't be downloaded. {REPORT}"
+EARLIER_CHANGED = f"The PDF of this previous version has changed since it was made, so it can't be downloaded as that version. {REPORT}"
 
-BAD_NAME = (
-    "This version's file name in its record is not a plain file name, so it can't be downloaded. "
-    'Whoever looks after the app can check it.'
-)
+BAD_NAME = f"This version's file name in its record is not a plain file name, so it can't be downloaded. {REPORT}"
 
 
 def plain_name(name):
@@ -181,7 +176,7 @@ MARKED = {
     'earlier version': 'previous version',
     'withdrawn': 'withdrawn',
 }  # the state key stays
-SHIPPED_CHANGED = "The shipped copy has changed since it was shipped, so it can't be downloaded. Whoever looks after the app can check it."
+SHIPPED_CHANGED = f"The shipped copy has changed since it was shipped, so it can't be downloaded. {REPORT}"
 
 
 def _shipped_dir(R, s):
@@ -484,7 +479,7 @@ def about_lines(rec):
     """The run details of a version's own record, for staff: pages, when it was remediated, the AI call (the original one for a
     reused reply: lib/origin.py), what OCR and auto-tagging did, the computer's total time and the software. No hashes or
     file names."""
-    from lib import origin
+    from lib import costread, origin
 
     run = rec.get('run') or {}
     doc = rec.get('document') or {}
@@ -494,7 +489,10 @@ def about_lines(rec):
         cost = origin.money(ai['cost_usd']) + (
             f', from the original AI request on {D.day(ai["date"])}' if ai.get('reused') and ai.get('date') else ''
         )
+        cost = origin.part_words(ai, cost)
     per = origin.money(ai['cost_per_page_usd']) if ai.get('cost_per_page_usd') is not None else 'not recorded'
+    if costread.is_part(ai):
+        per = 'not known'
     env = rec.get('environment') or {}
     soft = ', '.join(f'{name} {env[k]}' for k, name in SOFTWARE if env.get(k))
     return [

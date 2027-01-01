@@ -22,9 +22,10 @@ PDF"; a version is named by its session; a language is named, never shown as its
 
 import os, json, html, threading, urllib.parse
 from lib import release as REL, glance as G, contrast, evidence as V, langtag, dates as D, editlinks
+from lib.staffwords import REPORT
 from lib.titles import title_case as TC
 from review import sessions as S, manual as M  # imported at the app's start: manual.CODE is the running code's
-from . import home as HM
+from . import home as HM, runmeta as RM
 
 
 def E(x):
@@ -145,11 +146,8 @@ def ship_gate(R, rec, g=None, rel=None):
     return {'ok': True, 'shipped': None, 'why': None}
 
 
-CHANGED_BY_HAND = (
-    "The book's PDF has changed since this report was made, so no check can be recorded for it. "
-    'Whoever looks after the app can check it.'
-)
-MISSING = "The book's remediated PDF is missing, so no check can be recorded for it. Whoever looks after the app can check it."
+CHANGED_BY_HAND = f"The book's PDF has changed since this report was made, so no check can be recorded for it. {REPORT}"
+MISSING = f"The book's remediated PDF is missing, so no check can be recorded for it. {REPORT}"
 
 
 def refusal(R, rec, disk):
@@ -160,6 +158,8 @@ def refusal(R, rec, disk):
         return why
     if disk['same'] is False:
         return CHANGED_BY_HAND
+    if not RM.whole_intake(R):
+        return RM.message(R, acted=False).text
     if disk['same'] is None and not why:  # no recorded hash yet: the first Record's adopt_hash check, shown now (G6)
         sid = (rec.get('review') or {}).get('session')
         try:
@@ -188,18 +188,18 @@ def strip_words(why):
     if m:
         return (
             f"The record of Session {int(m.group(1))} of this book can't be read, so it isn't known whether a newer version is waiting: nothing "
-            'can be recorded or marked as shipped. Whoever looks after the app can check it.'
+            f'can be recorded or marked as shipped. {REPORT}'
         )
     return {
         CHANGED_BY_HAND: "The book's PDF has changed since this report was made, so no results can be recorded for it and it can't be "
-        'marked as shipped. Whoever looks after the app can check it.',
+        f'marked as shipped. {REPORT}',
         MISSING: "The book's remediated PDF is missing, so no results can be recorded for it and it can't be marked as shipped. "
-        'Whoever looks after the app can check it.',
+        + REPORT,
         M.PROMOTING: 'A new version was being put in place and did not finish, so nothing can be recorded or marked as shipped now. '
-        'Whoever looks after the app can finish it.',
+        + REPORT,
         M.MAKING: 'A new version of this book is being made, so nothing can be recorded or marked as shipped now. Check it once it is done.',
         M.OUT_OF_STEP: "This book's record is out of step with its review sessions, so nothing can be recorded or marked as shipped. "
-        'Whoever looks after the app can check it.',
+        + REPORT,
         M.NOT_LAST_REVIEW: "The PDF on disk is not the one this book's last review produced, so nothing can be recorded or marked as shipped.",
     }.get(why, why)
 
@@ -440,6 +440,20 @@ def with_evidence(R, sec, data):
     return dict(data, items=out)
 
 
+def answers(sec, check):
+    """The newest recorded check's answers as manual.js answers() lists its own: only to tell whether what this browser kept
+    is what was recorded, never put in the form. None when they can't be read."""
+    try:
+        d = REL.clean_draft(sec, check)
+    except REL.Invalid:
+        return None
+    return [
+        sorted([k, v] for k, v in d['fields'].items() if v),
+        sorted([k, i['result'], i['note']] for k, i in d['items'].items() if i['result'] or i['note']),
+        d['notes'],
+    ]
+
+
 def state(R, run):
     return _state(R, run)[0]
 
@@ -469,7 +483,7 @@ def _state(R, run):
         earlier = [
             dict(c, version=ver_label(c, cur), failed=REL.issues(c, sec)) for c in reversed(xs) if c is not current
         ]
-        d = drafts.get(sec) or {}
+        d = M.stored(drafts, sec)
         draft = d if d.get('data') and d.get('for_sha256') == cur else None
         draft_earlier = d if d.get('data') and d.get('for_sha256') != cur else None
         parent = (par or {}).get('checks', {}).get(sec) or []
@@ -506,6 +520,9 @@ def _state(R, run):
             'draft': {'data': draft['data'], 'saved_at': draft['saved_at']} if draft else None,
             'draft_earlier': {'data': draft_earlier['data'], 'from': 'a previous version'} if draft_earlier else None,
             'tombstone': d.get('cleared'),
+            'stored_at': M.saved_time(d) or None,
+            'base_revision': M.revision(sec, rel, d, disk['sha']),
+            'recorded': answers(sec, xs[-1]) if xs and 'cleared' in d else None,
             'failed_last': REL.issues(current, sec) if current else [],
             'parent': parent,
         }
@@ -1070,6 +1087,9 @@ def page(R, run, recorded=None):
             'p': p_of[k],
             'draft_saved_at': (v['draft'] or {}).get('saved_at'),
             'tombstone': v['tombstone'],
+            'stored_at': v['stored_at'],
+            'base_revision': v['base_revision'],
+            'recorded': v['recorded'],
             'items': [
                 {'key': i['key'], 'label': i['label'], 'bulk': _bulk(i, set(v['failed_last']))} for i in v['items']
             ],

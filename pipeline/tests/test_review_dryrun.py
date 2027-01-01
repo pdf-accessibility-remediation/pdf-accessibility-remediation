@@ -352,8 +352,10 @@ NOT_OUTPUT = {
     'CONTRAST_TIMEOUT',  # #226: lib/contrast.py's check, which only verify.py starts, after the apply
     'PAGE_HELPERS',
     'PAGE_PLACES',
-    'XDG_CACHE_HOME',
-}  # #227: lib/pagework.py and lib/places.py: how many processes read the pages, and the folder of their places
+    'XDG_CACHE_HOME',  # #227: lib/pagework.py and lib/places.py: how many processes read the pages, and the folder of their places
+    'APPROVED_PDF',
+    'APPROVED_PDF_SHA256',  # lib/sendcheck.py: the PDF that was approved, asked before an AI request; the trial run sends none
+}
 
 # ------------------------------------------------------------------ #93 Part 2: the run's own apply, kept for the first Review again
 # A run that applied the AI's own order with the figure step on has, in its apply log, exactly what the trial run would

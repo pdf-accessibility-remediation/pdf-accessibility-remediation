@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if signal.getsignal(signal.SIGINT) is signal.SIG_IGN:
     signal.signal(signal.SIGINT, signal.default_int_handler)
 
-import glob, tempfile, pytest
+import glob, tempfile, urllib.request, pytest
 
 # One folder for the whole run. pytest-xdist's workers take it over from the main process, which has loaded this file before it
 # starts them. A worker without it (pytest started where this file isn't found first) stops: what it finds would reach nobody.
@@ -73,6 +73,23 @@ def apply_never_used_a_stale_tree_index():
     yield
     new = _read(_STALE_LOG)[before:]
     assert not new, 'apply.py stopped in its check mode (TREE INDEX STALE):\n' + new
+
+
+_URLOPEN = urllib.request.urlopen
+
+
+@pytest.fixture(autouse=True)
+def no_real_credit_read(monkeypatch):
+    """A paid click can read the credit again (webapp/spend.py beside_others). No test may ask the real service, with the key of this computer."""
+    from webapp import credit
+
+    check = credit.check
+
+    def guarded(timeout=30):
+        assert urllib.request.urlopen is not _URLOPEN or not credit._key(), 'this test would read the real credit'
+        return check(timeout)
+
+    monkeypatch.setattr(credit, 'check', guarded)
 
 
 def _ports():

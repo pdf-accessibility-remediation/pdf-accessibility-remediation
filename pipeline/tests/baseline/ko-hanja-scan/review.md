@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run December 30, 2026, at 4:39 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.025 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 30, 2026, at 7:57 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.049 ($0.025 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.4s · audit 2.6s · reuse saved reply 1.5s · apply 0.9s · verify 1.5s · total 6.9s
+Time: intake 0.5s · audit 2.9s · reuse saved reply 1.7s · apply 0.8s · verify 2.6s · total 8.5s
 
 ## Overview
 
@@ -105,7 +105,7 @@ The original had no tags. Local tools prepared it before the model saw it; no mo
 
 - OCR text added (skip mode) on PDF 1, PDF 2. It is machine output: compare it with the page image before it ships.
 - The whole-page scan image on PDF 1, PDF 2 is marked as decoration: it is the page itself, not a figure (checklist 5.1).
-- **CJK OCR: needs a person**: these pages hold CJK text, OCR'd with OCR_LANG=kor: CJK OCR is often wrong (on an earlier test book's glossary, many entries were junk) and multi-column CJK lists may be read across the columns; a person checks the text and its reading order (PDF 1, PDF 2)
+- **CJK OCR: needs a person**: these pages hold CJK text, OCR'd in Korean: CJK OCR is often wrong and multi-column CJK lists may be read across the columns; a person checks the text and its reading order (PDF 1, PDF 2)
 - **OCR text looks like junk**: on these pages 5% or more of the OCR tokens look like junk (symbols, capital clusters with no vowel, letters mixed with digits), e.g. "\00", "|", "=80#\", "\#", "@": a person compares the text with the page image (PDF 1, PDF 2)
 
 ### 2. Elements Retyped by the AI (1)

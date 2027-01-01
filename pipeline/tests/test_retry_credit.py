@@ -780,7 +780,7 @@ def test_the_check_of_a_hand_edit_never_keeps_less_than_it_paid(copy, paid, kept
     out = hecheck.execute(copy, asked, lambda body: answer(paid))
     assert out['asks'][-1]['cost_usd'] == out['earlier_cost_usd'] == kept
     both = pytest.approx(2 * kept, abs=1e-9)
-    assert hecheck.paid(copy) == both == costs.check_paid(copy)
+    assert hecheck.paid(copy) == both == costs.actual(str(copy))['check_usd']
     CHECK.checked(copy, cost=0.01)  # a new check replaces it
     assert hecheck.saved(copy)['earlier_cost_usd'] == both
 

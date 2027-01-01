@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 30, 2026, at 6:40 AM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.306 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 30, 2026, at 7:56 PM · model `anthropic/claude-sonnet-5.6` · work-order prompt v21 (708c76b1c913bb01) · AI cost $0.306 ($0.0008 per page), from the original AI request on December 30, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.0s · audit 92.5s · reuse saved reply 1.8s · apply 128.6s · verify 46.2s · total 271.1s
+Time: intake 1.0s · audit 92.6s · reuse saved reply 2.0s · apply 149.5s · verify 57.3s · total 302.4s
 
 ## Overview
 
@@ -73,7 +73,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | The pipeline applied every decision | **CHECK** | 7 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Language tags hold their words | OK | 12 tags checked · 0 not matching their words or language · 32 of the PDF's own tags say another language in their text |
-| Nothing deferred by the pipeline | **CHECK** | 2 deferred (listed under "Deferred by the Pipeline") |
+| Nothing deferred by the pipeline | **CHECK** | 1 deferred, and 1 for PDF/UA only (listed under "Deferred by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -131,13 +131,13 @@ Not changed by the AI. Check they are adequate.
 
 ### 3. Headings
 
-**Check the spaces in 1 joined heading.** Some words touch in the PDF, so a screen reader may read two words as one. Listen to each heading marked CHECK below, and add the missing space in the PDF's tags where it is required.
-
 Labels and subtitles read as part of their chapter's title. The heading is shown exactly as its text stands in the PDF:
 
 | Page | Lines joined | Heading in the PDF | Spaces between words |
 |---|---|---|---|
-| PDF 4 (printed iii) | Tactics & Theories | Global AsiasTactics & Theories | **CHECK**: no space between "Asias" and "Tactics" |
+| PDF 4 (printed iii) | Tactics & Theories | Global Asias Tactics & Theories | OK |
+
+The pipeline added the missing spaces to 1 joined heading for screen readers. The printed text of that heading did not change.
 
 Spoken text set by the AI (should match what is printed):
 
@@ -440,85 +440,85 @@ A tag is removed only when proven empty: nothing under it holds content, it carr
 
 ### 11. Tag-tree Index Entries Cleared (242)
 
-Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
+Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed. No action is required.
 
-- ParentTree, PDF 3 (printed ii): MCID 4 (SERTF), MCID 5 (SEREDF), MCID 13 (SERED), MCID 15 (SERAU)
-- ParentTree, PDF 4 (printed iii): MCID 25 (TPPUB)
-- ParentTree, PDF 8 (printed vii): MCID 80 (Span), MCID 86 (Span), MCID 92 (CCST)
-- ParentTree, PDF 9 (printed viii): MCID 111 (CCST), MCID 130 (CCST)
-- ParentTree, PDF 10 (printed ix): MCID 164 (CCST)
-- ParentTree, PDF 11 (printed x): MCID 182 (CCST), MCID 188 (Span)
-- ParentTree, PDF 16 (printed 1): MCID 314 (CST)
-- ParentTree, PDF 28 (printed 13): MCID 885 (CST)
-- ParentTree, PDF 29 (printed 14): MCID 926 (INT_ATTR), MCID 928 (Span), MCID 929 (INT_QF), MCID 932 (INT_ATTR), MCID 933 (INT_QF), MCID 936 (INT_ATTR), MCID 937 (INT_QF), MCID 938 (INT_ATTR), MCID 940 (Span), MCID 942 (Span), MCID 943 (INT_QF), MCID 944 (INT_ATTR), MCID 946 (Span), MCID 949 (INT_QF), MCID 950 (INT_ATTR), MCID 951 (INT_QF), MCID 952 (INT_ATTR)
-- ParentTree, PDF 30 (printed 15): MCID 954 (Span), MCID 958 (Span), MCID 960 (Span), MCID 962 (INT_ATTRL)
-- ParentTree, PDF 32 (printed 17): MCID 1066 (Span), MCID 1068 (BL), MCID 1076 (BL), MCID 1081 (Span), MCID 1083 (BL), MCID 1085 (Span), MCID 1087 (BL), MCID 1090 (BL), MCID 1092 (Span), MCID 1098 (Span), MCID 1099 (BLL)
-- ParentTree, PDF 68 (printed 53): MCID 3154 (Span), MCID 3155 (CT), MCID 3157 (Span), MCID 3159 (Span), MCID 3160 (CST), MCID 3162 (Span)
-- ParentTree, PDF 70 (printed 55): MCID 3240 (Span), MCID 3243 (BL), MCID 3245 (Span), MCID 3248 (BLL)
-- ParentTree, PDF 73 (printed 58): MCID 3351 (H2A)
-- ParentTree, PDF 80 (printed 65): MCID 3711 (VF), MCID 3712 (V), MCID 3713 (V)
-- ParentTree, PDF 81 (printed 66): MCID 3715 (V), MCID 3716 (V), MCID 3717 (VL), MCID 3720 (H2A)
-- ParentTree, PDF 88 (printed 73): MCID 4154 (CAP)
-- ParentTree, PDF 89 (printed 74): MCID 4162 (VF), MCID 4163 (V), MCID 4165 (V), MCID 4168 (V), MCID 4169 (V), MCID 4170 (VL), MCID 4173 (H2A)
-- ParentTree, PDF 95 (printed 80): MCID 4510 (VF), MCID 4511 (V), MCID 4512 (V), MCID 4513 (V), MCID 4516 (V), MCID 4517 (V), MCID 4518 (V), MCID 4519 (V), MCID 4520 (V), MCID 4521 (VL)
-- ParentTree, PDF 96 (printed 81): MCID 4524 (Span), MCID 4526 (H2A)
-- ParentTree, PDF 109 (printed 94): MCID 5397 (Span), MCID 5403 (Span)
-- ParentTree, PDF 112 (printed 97): MCID 5556 (Span), MCID 5557 (Span)
-- ParentTree, PDF 120 (printed 105): MCID 5805 (Span), MCID 5806 (CT), MCID 5808 (CST), MCID 5810 (Span)
-- ParentTree, PDF 121 (printed 106): MCID 5821 (TEPC), MCID 5829 (TEP2), MCID 5830 (TEPC), MCID 5834 (TEP2), MCID 5836 (TEPC)
-- ParentTree, PDF 128 (printed 113): MCID 6237 (H2A)
-- ParentTree, PDF 135 (printed 120): MCID 6601 (H2A)
-- ParentTree, PDF 140 (printed 125): MCID 6915 (Span)
-- ParentTree, PDF 142 (printed 127): MCID 7003 (H2A)
-- ParentTree, PDF 147 (printed 132): MCID 7257 (H2A), MCID 7261 (TEPC)
-- ParentTree, PDF 161 (printed 146): MCID 8153 (Span), MCID 8157 (Span), MCID 8162 (BL), MCID 8167 (BL), MCID 8170 (Span), MCID 8173 (BL), MCID 8188 (BL), MCID 8190 (P), MCID 8192 (P), MCID 8194 (P), MCID 8197 (P), MCID 8198 (P), MCID 8201 (P), MCID 8202 (P), MCID 8204 (P)
-- ParentTree, PDF 179 (printed 164): MCID 9041 (Span), MCID 9042 (CT), MCID 9044 (CST), MCID 9046 (Span)
-- ParentTree, PDF 180 (printed 165): MCID 9061 (H2A)
-- ParentTree, PDF 183 (printed 168): MCID 9220 (H2A)
-- ParentTree, PDF 189 (printed 174): MCID 9601 (H2A)
-- ParentTree, PDF 196 (printed 181): MCID 10071 (H2A)
-- ParentTree, PDF 197 (printed 182): MCID 10107 (ULF), MCID 10108 (ULL), MCID 10109 (TNI), MCID 10113 (ULF), MCID 10114 (UL), MCID 10115 (UL), MCID 10117 (UL2L), MCID 10118 (TNI), MCID 10120 (ULF), MCID 10126 (ULO), MCID 10127 (P), MCID 10128 (Span), MCID 10132 (Span), MCID 10134 (UL)
-- ParentTree, PDF 198 (printed 183): MCID 10138 (UL), MCID 10140 (ULL)
-- ParentTree, PDF 203 (printed 188): MCID 10425 (H2A)
-- ParentTree, PDF 213 (printed 198): MCID 10977 (H2A), MCID 11006 (BL)
-- ParentTree, PDF 214 (printed 199): MCID 11008 (BL), MCID 11009 (BL), MCID 11010 (Artifact), MCID 11011 (BLL)
-- ParentTree, PDF 216 (printed 201): MCID 11152 (H2A), MCID 11166 (Span), MCID 11170 (Span), MCID 11173 (Span)
-- ParentTree, PDF 217 (printed 202): MCID 11196 (Span)
-- ParentTree, PDF 220 (printed 205): MCID 11473 (H2A)
-- ParentTree, PDF 221 (printed 206): MCID 11486 (Span), MCID 11489 (Span), MCID 11495 (Span), MCID 11500 (Span)
-- ParentTree, PDF 224 (printed 209): MCID 11698 (H2A), MCID 11707 (Span), MCID 11719 (Span), MCID 11726 (Span)
-- ParentTree, PDF 227 (printed 212): MCID 11914 (H2A), MCID 11928 (Span), MCID 11930 (Span), MCID 11935 (Span), MCID 11944 (Span)
-- ParentTree, PDF 230 (printed 215): MCID 12147 (H2A), MCID 12157 (Span), MCID 12166 (Span)
-- ParentTree, PDF 231 (printed 216): MCID 12173 (Span), MCID 12176 (Span), MCID 12178 (Span)
-- ParentTree, PDF 233 (printed 218): MCID 12379 (H2A)
-- ParentTree, PDF 234 (printed 219): MCID 12393 (Span), MCID 12400 (Span), MCID 12402 (Span), MCID 12407 (Span), MCID 12410 (Span)
-- ParentTree, PDF 236 (printed 221): MCID 12648 (H2A)
-- ParentTree, PDF 237 (printed 222): MCID 12664 (Span), MCID 12673 (Span), MCID 12684 (Span), MCID 12689 (Span)
-- ParentTree, PDF 239 (printed 224): MCID 12820 (Span), MCID 12830 (Span), MCID 12832 (Span)
-- ParentTree, PDF 240 (printed 225): MCID 12836 (H2A)
-- ParentTree, PDF 242 (printed 227): MCID 12892 (Span), MCID 12893 (CT), MCID 12894 (CST), MCID 12896 (Span)
-- ParentTree, PDF 246 (printed 231): MCID 13091 (Span), MCID 13093 (H2A)
-- ParentTree, PDF 252 (printed 237): MCID 13442 (H2A)
-- ParentTree, PDF 261 (printed 246): MCID 13914 (Span), MCID 13916 (H2A)
-- ParentTree, PDF 262 (printed 247): MCID 13990 (Span), MCID 13996 (EXULS), MCID 13999 (EXULS), MCID 14000 (EXULS), MCID 14003 (Span)
-- ParentTree, PDF 276 (printed 261): MCID 14933 (H2A)
-- ParentTree, PDF 281 (printed 266): MCID 15169 (H2A)
-- ParentTree, PDF 286 (printed 271): MCID 15431 (H2A)
-- ParentTree, PDF 288 (printed 273): MCID 15574 (Span)
-- ParentTree, PDF 292 (printed 277): MCID 15811 (EXL), MCID 15823 (EXL)
-- ParentTree, PDF 298 (printed 283): MCID 16132 (Span), MCID 16133 (CT), MCID 16135 (CST), MCID 16137 (Span)
-- ParentTree, PDF 313 (printed 298): MCID 16897 (Span)
-- ParentTree, PDF 324 (printed 309): MCID 17441 (H2A)
-- ParentTree, PDF 329 (printed 314): MCID 17695 (H2A)
-- ParentTree, PDF 333 (printed 318): MCID 17954 (H2A), MCID 17959 (TEPC)
-- ParentTree, PDF 336 (printed 321): MCID 18083 (Span)
-- ParentTree, PDF 346 (printed 331): MCID 18698 (Span), MCID 18750 (LBody), MCID 18764 (LBody), MCID 18765 (LBody)
-- ParentTree, PDF 351 (printed 336): MCID 19041 (LBody), MCID 19050 (LBody), MCID 19051 (LBody)
-- ParentTree, PDF 354 (printed 339): MCID 19187 (Span)
-- ParentTree, PDF 355 (printed 340): MCID 19203 (Span)
-- ParentTree, PDF 358 (printed 343): MCID 19386 (BL)
-- ParentTree, PDF 359 (printed 344): MCID 19383 (Span)
-- ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 152 MCID 5805 (Span), key 152 MCID 5806 (CT), key 152 MCID 5808 (CST), key 152 MCID 5810 (Span), key 434 MCID 12892 (Span), key 434 MCID 12893 (CT), key 434 MCID 12894 (CST), key 434 MCID 12896 (Span), key 514 MCID 16132 (Span), key 514 MCID 16133 (CT), key 514 MCID 16135 (CST)
+- PDF 3 (printed ii): 4 entries
+- PDF 4 (printed iii): 1 entry
+- PDF 8 (printed vii): 3 entries
+- PDF 9 (printed viii): 2 entries
+- PDF 10 (printed ix): 1 entry
+- PDF 11 (printed x): 2 entries
+- PDF 16 (printed 1): 1 entry
+- PDF 28 (printed 13): 1 entry
+- PDF 29 (printed 14): 17 entries
+- PDF 30 (printed 15): 4 entries
+- PDF 32 (printed 17): 11 entries
+- PDF 68 (printed 53): 6 entries
+- PDF 70 (printed 55): 4 entries
+- PDF 73 (printed 58): 1 entry
+- PDF 80 (printed 65): 3 entries
+- PDF 81 (printed 66): 4 entries
+- PDF 88 (printed 73): 1 entry
+- PDF 89 (printed 74): 7 entries
+- PDF 95 (printed 80): 10 entries
+- PDF 96 (printed 81): 2 entries
+- PDF 109 (printed 94): 2 entries
+- PDF 112 (printed 97): 2 entries
+- PDF 120 (printed 105): 4 entries
+- PDF 121 (printed 106): 5 entries
+- PDF 128 (printed 113): 1 entry
+- PDF 135 (printed 120): 1 entry
+- PDF 140 (printed 125): 1 entry
+- PDF 142 (printed 127): 1 entry
+- PDF 147 (printed 132): 2 entries
+- PDF 161 (printed 146): 15 entries
+- PDF 179 (printed 164): 4 entries
+- PDF 180 (printed 165): 1 entry
+- PDF 183 (printed 168): 1 entry
+- PDF 189 (printed 174): 1 entry
+- PDF 196 (printed 181): 1 entry
+- PDF 197 (printed 182): 14 entries
+- PDF 198 (printed 183): 2 entries
+- PDF 203 (printed 188): 1 entry
+- PDF 213 (printed 198): 2 entries
+- PDF 214 (printed 199): 4 entries
+- PDF 216 (printed 201): 4 entries
+- PDF 217 (printed 202): 1 entry
+- PDF 220 (printed 205): 1 entry
+- PDF 221 (printed 206): 4 entries
+- PDF 224 (printed 209): 4 entries
+- PDF 227 (printed 212): 5 entries
+- PDF 230 (printed 215): 3 entries
+- PDF 231 (printed 216): 3 entries
+- PDF 233 (printed 218): 1 entry
+- PDF 234 (printed 219): 5 entries
+- PDF 236 (printed 221): 1 entry
+- PDF 237 (printed 222): 4 entries
+- PDF 239 (printed 224): 3 entries
+- PDF 240 (printed 225): 1 entry
+- PDF 242 (printed 227): 4 entries
+- PDF 246 (printed 231): 2 entries
+- PDF 252 (printed 237): 1 entry
+- PDF 261 (printed 246): 2 entries
+- PDF 262 (printed 247): 5 entries
+- PDF 276 (printed 261): 1 entry
+- PDF 281 (printed 266): 1 entry
+- PDF 286 (printed 271): 1 entry
+- PDF 288 (printed 273): 1 entry
+- PDF 292 (printed 277): 2 entries
+- PDF 298 (printed 283): 4 entries
+- PDF 313 (printed 298): 1 entry
+- PDF 324 (printed 309): 1 entry
+- PDF 329 (printed 314): 1 entry
+- PDF 333 (printed 318): 2 entries
+- PDF 336 (printed 321): 1 entry
+- PDF 346 (printed 331): 4 entries
+- PDF 351 (printed 336): 3 entries
+- PDF 354 (printed 339): 1 entry
+- PDF 355 (printed 340): 1 entry
+- PDF 358 (printed 343): 1 entry
+- PDF 359 (printed 344): 1 entry
+- 11 entries tied to no page: for links and other annotations, for reused graphics, or used by nothing
 
 ### 12. Structure Left for a Person
 
@@ -554,13 +554,13 @@ The AI wrote this note before its decisions were checked and carried out, so it 
 
 Rejected by validation or by the pipeline; nothing was half-applied.
 
-- **actual_text 16328 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­Vortex: Global Asias, Where to Begin", the spoken text "Interleaf—Vortex: Global Asias, Where to Begin"
-- **actual_text 18548 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Editors’­Introduction Acts of Suspension", the spoken text "Editors’ Introduction Acts of Suspension"
-- **actual_text 16322 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—O­ceanic­Transits", the spoken text "Interleaf—Oceanic Transits"
-- **actual_text 18516 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf–­“Naturales­tagalos”", the spoken text "Interleaf–“Naturales tagalos”"
-- **actual_text 17685 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­Reorientations", the spoken text "Interleaf—Reorientations"
-- **actual_text 16459 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—­“Beyond­­English”", the spoken text "Interleaf—“Beyond English”"
-- **actual_text 14996 0**: the spoken text adds or changes words or punctuation (sponsor rule 1): the text in the PDF reads "Interleaf—New ­ ­Roots/New­Routes", the spoken text "Interleaf—New Roots/New Routes"
+- **Spoken text** on PDF 27 (printed 12): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—­Vortex: Global Asias, Where to Begin", the spoken text "Interleaf—Vortex: Global Asias, Where to Begin".
+- **Spoken text** on PDF 28 (printed 13): it adds or changes words or punctuation: the text in the PDF reads "Editors’­Introduction Acts of Suspension", the spoken text "Editors’ Introduction Acts of Suspension".
+- **Spoken text** on PDF 67 (printed 52): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—O­ceanic­Transits", the spoken text "Interleaf—Oceanic Transits".
+- **Spoken text** on PDF 119 (printed 104): it adds or changes words or punctuation: the text in the PDF reads "Interleaf–­“Naturales­tagalos”", the spoken text "Interleaf–“Naturales tagalos”".
+- **Spoken text** on PDF 177 (printed 162): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—­Reorientations", the spoken text "Interleaf—Reorientations".
+- **Spoken text** on PDF 241 (printed 226): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—­“Beyond­­English”", the spoken text "Interleaf—“Beyond English”".
+- **Spoken text** on PDF 297 (printed 282): it adds or changes words or punctuation: the text in the PDF reads "Interleaf—New ­ ­Roots/New­Routes", the spoken text "Interleaf—New Roots/New Routes".
 
 ### 17. Language Tags
 
@@ -596,6 +596,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: the same description for the rest of an address on another line | 116 |
 | order: figure moved to its page | 1 |
 | structure: empty tag removed (proven empty) | 1 |
+| heading: missing space added where two of its lines meet (spoken text) | 1 |
 | split words: word joined inside a line (spoken text) | 2492 |
 | hyphens: word joined across a line end (spoken text) | 1793 |
 | spoken text: placed on the corrected words | 2 |
@@ -607,7 +608,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | link: given a name | 177 |
 | links: named by their own contents entry | 34 |
 | links: given the spacing of their heading | 1 |
-| tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
+| tag tree index: entries pointing outside the tree cleared | 242 |
 
 Line-end hyphens (checklist 3.3): 1,793 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 224 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 73 were refused by a check).
 
