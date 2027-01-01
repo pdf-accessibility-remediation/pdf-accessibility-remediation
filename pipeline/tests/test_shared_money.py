@@ -359,11 +359,22 @@ def test_a_damaged_job_file_of_another_pdf_holds_the_batch_while_it_runs(setup):
 
 # ------------------------------------------------------------------ a running job whose own details were damaged
 MISSING = object()
+ELSEWHERE = '/elsewhere'  # named so in the values and the tests' ids; placed() gives the folder that is used
+
+
+def placed(top, values):
+    """The values with a folder of the test's own for ELSEWHERE, alone in its parent: what "/" holds, and whether it can be read, depends on the
+    computer."""
+    folder = top / 'apart' / 'elsewhere'
+    folder.mkdir(parents=True, exist_ok=True)
+    return {field: str(folder) if value == ELSEWHERE else value for field, value in values.items()}
+
+
 DAMAGE = {
     'env': [[], 5, {'AUTO': 1}, {}, None, MISSING],
     'env_set': [[], 5, {'AUTO': 1}, {}, None, MISSING],
     'argv': [42, [], [1], None, MISSING],
-    'dir': [None, 5, '', '/elsewhere', MISSING],
+    'dir': [None, 5, '', ELSEWHERE, MISSING],
     'test': ['0', 1, [], None, MISSING],
     'paid': [None, 0, 1, 'yes', MISSING],
     'shown': [[], {}, {'max_usd': '?'}, {'max_usd': '?', 'ceiling_usd': 0.01}, {'ceiling_usd': 0.01}, None, MISSING],
@@ -386,7 +397,7 @@ def damaged(setup, monkeypatch):  # noqa: F811
         path = jobs.path(batch.J, job['id'])
         data = json.loads(open(path).read())
         del data[SF.CHECKSUM]  # a file from before there were any; the others are in test_job_checksum.py
-        for field, value in values.items():
+        for field, value in placed(setup, values).items():
             data.pop(field, None)
             if value is not MISSING:
                 data[field] = value
@@ -455,7 +466,7 @@ def test_a_free_job_that_says_so_holds_nothing_when_damaged(damaged, field):
         ({'dir': None}, True),
         ({'run': None}, True),  # its folder says it
         ({'run': 'batches/cc/a'}, False),  # its folder says another one
-        ({'dir': '/elsewhere'}, False),
+        ({'dir': ELSEWHERE}, False),
         ({'run': 'zzz', 'dir': None}, False),
         ({'run': None, 'dir': None}, False),
         ({'run': 'batches/bb', 'dir': None}, False),  # only the batch's own job has such a run
@@ -480,19 +491,34 @@ def test_a_damaged_job_counts_for_the_credit_too(damaged, setup, field):  # noqa
         end()
 
 
-UNSURE = [{'dir': None}, {'dir': '/elsewhere'}, {'shown': {'max_usd': '?'}}, {'paid': None, 'shown': None}]
+UNSURE = [{'dir': None}, {'dir': ELSEWHERE}, {'shown': {'max_usd': '?'}}, {'paid': None, 'shown': None}]
 
 
 @pytest.mark.parametrize('values', UNSURE, ids=str)
-def test_a_waiting_job_that_cannot_be_checked_is_never_started(damaged, values):
+def test_a_waiting_job_that_cannot_be_checked_is_never_started(damaged, setup, values):  # noqa: F811
     batch, _ = damaged
     job = batch.ask('a', 0.6)
-    jobs.update(batch.J, job['id'], **values)
+    jobs.update(batch.J, job['id'], **placed(setup, values))
     batch.tick()
     job = jobs.load(batch.J, job['id'])
     assert batch.live == set() and job['status'] == 'failed'
     if 'paid' not in values:  # the card gives this reason only for a job whose file says that it is paid
         assert F.explain(batch.s, str(batch.B / 'a'), job)['code'] == 'P11r'
+
+
+def test_costs_that_cannot_be_read_beside_the_folder_of_a_waiting_job_stop_it_first(damaged, setup):  # noqa: F811
+    """The costs are looked at before the batch is. A damaged file can't be read by anyone, where a locked folder opens for root."""
+    batch, _ = damaged
+    job = batch.ask('a', 0.6)
+    values = placed(setup, {'dir': ELSEWHERE})
+    neighbour = setup / 'apart' / 'neighbour'
+    neighbour.mkdir()
+    (neighbour / 'run.json').write_text('{')
+    jobs.update(batch.J, job['id'], **values)
+    batch.tick()
+    job = jobs.load(batch.J, job['id'])
+    assert batch.live == set() and job['status'] == 'failed'
+    assert F.explain(batch.s, str(batch.B / 'a'), job)['code'] == 'P5r'
 
 
 # ------------------------------------------------------------------ the credit, which every run shares

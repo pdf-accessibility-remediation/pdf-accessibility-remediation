@@ -359,13 +359,14 @@ def test_an_earlier_job_never_gives_it_an_action(setup):
         assert HM.index(s)['runs'][0]['words'] == RM.UNAVAILABLE, status
 
 
-def test_a_cost_is_worked_out_from_what_is_whole():
+def test_a_cost_is_worked_out_from_what_is_whole(tmp_path):
+    none = str(tmp_path / 'none')
     rd = {'record.json': 'x', 'run.json': ['x'], 'attempts.json': {'a': 1}}
-    a = costs.actual('/none', rd=lambda p: rd.get(os.path.basename(p)))
+    a = costs.actual(none, rd=lambda p: rd.get(os.path.basename(p)))
     assert a['usd'] == 0 and a['finished'] is False
     for pages in ('1,234', [3], {}):
         rec = {'document': {'pages': pages}, 'run': {'usage': {'cost_usd': 1.0}}}
-        assert costs.actual('/none', rec)['usd'] == 1.0
+        assert costs.actual(none, rec)['usd'] == 1.0
 
 
 # ------------------------------------------------------------------ a batch
